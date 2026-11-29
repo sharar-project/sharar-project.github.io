@@ -58,7 +58,7 @@ code { font-family: var(--f-mono); font-size: 0.88em; }
 section { padding-block: 44px 0; display: grid; gap: 16px; border-top: 1px solid var(--rule); margin-top: 44px; }
 section > h2 { font-size: clamp(1.6rem, 3vw, 2rem); }
 section > h3 { font-size: 1.25rem; margin-top: 18px; }
-section > p, section > .list { max-width: 70ch; color: var(--ink); }
+section > p, section > .list { color: var(--ink); }  /* text spans the same width as the figures */
 .list { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; }
 sup a { text-decoration: none; color: var(--accent); font-size: 0.8em; font-variant-numeric: tabular-nums; }
 
@@ -66,7 +66,7 @@ sup a { text-decoration: none; color: var(--accent); font-size: 0.8em; font-vari
 .card { background: var(--surface); border-radius: var(--radius); padding: 26px; min-width: 0; }
 .plate { background: var(--bg); border-radius: 12px; overflow: hidden; }
 .plate img { display: block; width: 100%; height: auto; }
-.figcap { font-size: 0.9375rem; color: var(--ink-2); line-height: 1.5; margin-top: -4px; max-width: 80ch; }
+.figcap { font-size: 0.9375rem; color: var(--ink-2); line-height: 1.5; margin-top: -4px; }
 .figcap b { color: var(--ink); font-weight: 600; }
 .chip { font: 500 0.78rem/1 var(--f-body); padding: 7px 12px; border-radius: 999px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
 .chip:hover { border-color: var(--ink-3); color: var(--ink); }
@@ -80,7 +80,7 @@ mjx-container { color: inherit; }
 pre.code { background: var(--surface); border-radius: 8px; padding: 16px 18px; overflow-x: auto; font: 0.86rem/1.65 var(--f-mono); color: var(--ink); margin: 0; }
 .copyrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .copyrow h2 { font-size: clamp(1.6rem, 3vw, 2rem); }
-.refs { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; font-size: 0.9375rem; color: var(--ink-2); max-width: 80ch; }
+.refs { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; font-size: 0.9375rem; color: var(--ink-2); }
 .refs li::marker { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 footer { margin-top: 88px; border-top: 1px solid var(--rule); padding-block: 26px 40px; display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: var(--step--1); color: var(--ink-3); }
 footer b { color: var(--ink); font-family: var(--f-display); }
