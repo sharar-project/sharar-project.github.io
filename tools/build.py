@@ -28,6 +28,7 @@ PAGES = [  # (source, output, path back to the site root, current nav item, unus
     ("blog.html", "blog/index.html", "../", "blog", ""),
     ("posts/sharar-paper.html", "blog/sharar-paper/index.html", "../../", "blog", ""),
     ("posts/repairing-quantized-llm.html", "blog/repairing-quantized-llm/index.html", "../../", "blog", ""),
+    ("posts/draftselect.html", "blog/draftselect/index.html", "../../", "blog", ""),
 ]
 LOGO = ('<svg class="logo" width="24" height="24" viewBox="0 0 100 100" aria-hidden="true"><defs>'
         '<linearGradient id="{id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#a31f34" stop-opacity="0.1"/>'
@@ -41,7 +42,8 @@ FAVICON = ('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,'
            "L73.5 82.4 L50 67 L26.5 82.4 L33.8 55.3 L12 37.6 L40 36.2 Z' fill='%23a31f34' stroke='%23a31f34' "
            "stroke-width='10' stroke-linejoin='round'/%3E%3C/svg%3E\">")
 SIDE_CUR = {"index.html": "home", "sharar.html": "overview", "blog.html": "blog",
-            "posts/sharar-paper.html": "paper", "posts/repairing-quantized-llm.html": "repair"}
+            "posts/sharar-paper.html": "paper", "posts/repairing-quantized-llm.html": "repair",
+            "posts/draftselect.html": "draftselect"}
 FAVICON_FILES = ('<link rel="icon" type="image/png" sizes="32x32" href="{root}favicon-32.png?v=2">\n'
                  '<link rel="icon" href="{root}favicon.ico?v=2" sizes="any">\n'
                  '<link rel="icon" type="image/svg+xml" href="{root}favicon.svg?v=2">\n'
@@ -92,7 +94,7 @@ def render(src, root, current, sub, text=None):
     if src.startswith("posts/"):  # a post's side menu lists its own chapters; the site menu's drawer script is reused
         page, toc = post_toc(page)
         side = PARTS["post-toc.html"].replace("<!--__TOC__-->", toc) + side[side.index("</aside>") + len("</aside>"):]
-    for item in ("home", "overview", "paper", "blog", "repair"):
+    for item in ("home", "overview", "paper", "blog", "repair", "draftselect"):
         side = side.replace(f" {{{{SIDE_{item}}}}}", ' aria-current="page"' if item == SIDE_CUR.get(src) else "")
     page = (page.replace("/*__SITE_CSS__*/", PARTS["site.css"])
                 .replace("/*__SIDE_CSS__*/", PARTS["side.css"])
