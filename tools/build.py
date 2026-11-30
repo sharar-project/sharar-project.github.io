@@ -155,8 +155,10 @@ def render(src, root, current, sub, text=None, out=None, img_files=False):
     page = re.sub(r"/\*__DATA:([\w.-]+)__\*/", lambda m: (ROOT / "data" / m.group(1)).read_text().strip().replace("</", "<\\/"), page)
     # the logo (canvas board "14 · Shooting star"); each use gets its own gradient id
     page = re.sub(r"\{\{LOGO:(\w+)\}\}", lambda m: LOGO.format(id="lg-" + m.group(1)), page)
-    if out:
-        first = re.search(r"\{\{IMG:([\w.-]+)\}\}", page)
+    if out:  # the share image: the page's <meta name="share-image" content="file"> if it has one, else its first image
+        named = re.search(r'<meta name="share-image" content="([\w.-]+)">\n?', page)
+        first = named or re.search(r"\{\{IMG:([\w.-]+)\}\}", page)
+        page = page.replace(named.group(0), "") if named else page
         page = page.replace("</title>", "</title>\n" + search_meta(page, out, first and first.group(1)), 1)
     page = page.replace("<title>", "<!--FAVICON-->\n<title>", 1)
     page = re.sub(r"\{\{IMG:([\w.-]+)\}\}", lambda m: f"{root}assets/{m.group(1)}" if img_files else
