@@ -48,6 +48,8 @@ bench-figures-flare-1102); the hill-climb steps and accuracy table follow the pa
 
 `src/static/` holds the favicon files (`favicon.ico`, `favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`), copied to the
 site root by the build. After changing the logo, re-render them with `tools/make_favicons.py`.
+`google404a936e966ecd39.html` there is the Google Search Console ownership file: keep it, or the site drops out of
+Search Console.
 
 ## Photo credits
 
