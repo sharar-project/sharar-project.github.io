@@ -80,7 +80,7 @@ jobs:
               echo "::warning::PR #$n did not build, so it has no preview"
             fi
           done < "$RUNNER_TEMP/prs.txt"
-          printf 'User-agent: *\nDisallow: /pr-preview/\n' > site/robots.txt
+          printf 'User-agent: *\nDisallow: /pr-preview/\n\nSitemap: https://sharar-project.github.io/sitemap.xml\n' > site/robots.txt
       - name: Serve the files as they are
         run: touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3

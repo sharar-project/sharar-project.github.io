@@ -10,11 +10,13 @@ data/results.json (the paper's main results); the quantized-LLM repair post read
     python3 tools/build.py
 """
 import base64
+import html
 import json
 import re
 from pathlib import Path
 
 SITE = "Sharar"  # the umbrella site's name; one place to change it
+BASE = "https://sharar-project.github.io/"  # the live site: canonical links, share cards and the sitemap point here
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 PARTS = {p.name: p.read_text() for p in (SRC / "partials").iterdir()}
@@ -47,6 +49,7 @@ FAVICON_FILES = ('<link rel="icon" type="image/png" sizes="32x32" href="{root}fa
                  '<link rel="icon" type="image/svg+xml" href="{root}favicon.svg?v=2">\n'
                  '<link rel="apple-touch-icon" sizes="180x180" href="{root}apple-touch-icon.png?v=2">')  # bump v to refresh caches
 MIME = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png"}  # {{IMG:...}} data URIs
+MONTHS = "January February March April May June July August September October November December".split()
 RESULTS = json.loads((ROOT / "data/results.json").read_text())
 
 
@@ -84,8 +87,54 @@ def site_links(current):
     return links
 
 
-def render(src, root, current, sub, text=None):
-    """One page, ready to serve. `text` replaces the source file's contents (tools/edit.py renders unsaved markup)."""
+def url_of(out):
+    """The live URL of an output file, in the form search engines should list (a folder, not its index.html)."""
+    return BASE + (out[:-len("index.html")] if out.endswith("index.html") else out)
+
+
+def text_of(m):
+    return html.unescape(re.sub(r"<sup>.*?</sup>|<[^>]+>", "", m.group(1))).strip() if m else ""
+
+
+def search_meta(page, out, image):
+    """Tags for search engines and link previews: canonical URL, Open Graph / Twitter cards, and for posts the article
+    data (schema.org JSON-LD and Google Scholar's citation_* tags) read from the post's own header."""
+    title = text_of(re.search(r"<title>(.*?)</title>", page, re.S))
+    desc = html.unescape(re.search(r'<meta name="description" content="([^"]*)"', page).group(1))
+    a = lambda t: html.escape(t, quote=True)
+    tags = [f'<link rel="canonical" href="{url_of(out)}">',
+            f'<meta property="og:site_name" content="{SITE}">',
+            f'<meta property="og:type" content="{"article" if out.startswith("blog/") and out != "blog/index.html" else "website"}">',
+            f'<meta property="og:url" content="{url_of(out)}">',
+            f'<meta property="og:title" content="{a(title)}">',
+            f'<meta property="og:description" content="{a(desc)}">',
+            f'<meta name="twitter:card" content="{"summary_large_image" if image else "summary"}">']
+    if image:
+        tags.append(f'<meta property="og:image" content="{BASE}assets/{image}">')
+    if out.startswith("blog/") and out != "blog/index.html":
+        authors = [n.strip() for n in text_of(re.search(r'<p class="authors">(.*?)</p>', page, re.S)).split(",") if n.strip()]
+        d = re.search(r'class="postdate">[^<]*?(' + "|".join(MONTHS) + r')(?: (\d+),)? (\d{4})', page)
+        date = d and f"{d.group(3)}-{MONTHS.index(d.group(1)) + 1:02d}" + (f"-{int(d.group(2)):02d}" if d.group(2) else "")
+        h1 = text_of(re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)) or title
+        data = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": h1, "description": desc,
+                "url": url_of(out), "author": [{"@type": "Person", "name": n} for n in authors],
+                "publisher": {"@type": "Organization", "name": SITE, "url": BASE}}
+        if date:
+            data["datePublished"] = date
+        if image:
+            data["image"] = f"{BASE}assets/{image}"
+        tags.append('<script type="application/ld+json">' + json.dumps(data).replace("</", "<\\/") + "</script>")
+        tags.append(f'<meta name="citation_title" content="{a(h1)}">')
+        tags += [f'<meta name="citation_author" content="{a(n)}">' for n in authors]
+        if date:
+            tags.append(f'<meta name="citation_publication_date" content="{date.replace("-", "/")}">')
+    return "\n".join(tags)
+
+
+def render(src, root, current, sub, text=None, out=None, img_files=False):
+    """One page, ready to serve. `text` replaces the source file's contents (tools/edit.py renders unsaved markup).
+    With `out` (the page's output path) the head gets the search and share tags; with `img_files` the images are links
+    to assets/ (GitHub Pages) instead of data URIs (the artifact preview loads nothing from other hosts)."""
     page = (SRC / src).read_text() if text is None else text
     nav = PARTS["nav.html"]
     side = PARTS["sidebar.html"]
@@ -106,9 +155,12 @@ def render(src, root, current, sub, text=None):
     page = re.sub(r"/\*__DATA:([\w.-]+)__\*/", lambda m: (ROOT / "data" / m.group(1)).read_text().strip().replace("</", "<\\/"), page)
     # the logo (canvas board "14 · Shooting star"); each use gets its own gradient id
     page = re.sub(r"\{\{LOGO:(\w+)\}\}", lambda m: LOGO.format(id="lg-" + m.group(1)), page)
+    if out:
+        first = re.search(r"\{\{IMG:([\w.-]+)\}\}", page)
+        page = page.replace("</title>", "</title>\n" + search_meta(page, out, first and first.group(1)), 1)
     page = page.replace("<title>", "<!--FAVICON-->\n<title>", 1)
-    # images are inlined as data URIs: the artifact viewer loads nothing from other hosts
-    page = re.sub(r"\{\{IMG:([\w.-]+)\}\}", lambda m: f"data:image/{MIME[Path(m.group(1)).suffix]};base64,"
+    page = re.sub(r"\{\{IMG:([\w.-]+)\}\}", lambda m: f"{root}assets/{m.group(1)}" if img_files else
+                  f"data:image/{MIME[Path(m.group(1)).suffix]};base64,"
                   + base64.b64encode((SRC / "assets" / m.group(1)).read_bytes()).decode(), page)
     return page.replace("{{ROOT}}", root).replace("{{SITE}}", SITE)
 
@@ -122,12 +174,13 @@ def full_page(page):
 
 def main():
     for src, out, root, current, sub in PAGES:
-        page = render(src, root, current, sub)
+        page = render(src, root, current, sub, out=out)
         assert "{{" not in page and "<!--__" not in page, f"unfilled placeholder in {src}"
-        full = full_page(page)
-        files = full.replace("<!--FAVICON-->", FAVICON_FILES.format(root=root))  # GitHub Pages serves the icon files
-        inline = lambda t: t.replace("<!--FAVICON-->", FAVICON)  # the artifact preview cannot, so it inlines one
-        for base, text in (("dist", inline(page if out == "index.html" else full)), ("site", files)):
+        # GitHub Pages serves the icon and image files; the artifact preview cannot, so it inlines them
+        files = full_page(render(src, root, current, sub, out=out, img_files=True)).replace(
+            "<!--FAVICON-->", FAVICON_FILES.format(root=root))
+        inline = lambda t: t.replace("<!--FAVICON-->", FAVICON)
+        for base, text in (("dist", inline(page if out == "index.html" else full_page(page))), ("site", files)):
             p = ROOT / base / out
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(text)
@@ -136,6 +189,13 @@ def main():
     # site-wide files served from the root (favicons; tools/make_favicons.py renders them from favicon.svg)
     for f in (SRC / "static").iterdir():
         (ROOT / "site" / f.name).write_bytes(f.read_bytes())
+    (ROOT / "site/assets").mkdir(exist_ok=True)
+    for f in (SRC / "assets").iterdir():  # images as files: search engines index them, pages stay small
+        (ROOT / "site/assets" / f.name).write_bytes(f.read_bytes())
+    # the sitemap lists every page for search engines; robots.txt (written by the deploy workflow) points to it
+    (ROOT / "site/sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f"  <url><loc>{url_of(out)}</loc></url>\n" for _, out, *_ in PAGES) + "</urlset>\n")
 
 
 if __name__ == "__main__":
