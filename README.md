@@ -12,7 +12,7 @@ working name is the `SITE` constant in `tools/build.py`.
 | Umbrella home | `src/index.html` | `index.html` |
 | Sharar overview | `src/sharar.html` | `projects/sharar/index.html` |
 | Blog index | `src/blog.html` | `blog/index.html` |
-| Sharar paper post | `src/posts/sharar-paper.html` | `blog/sharar-paper/index.html` |
+| Hibana paper post | `src/posts/sharar-paper.html` | `blog/hibana/index.html` (the old `blog/sharar-paper/` redirects) |
 | Quantized-LLM repair post | `src/posts/repairing-quantized-llm.html` | `blog/repairing-quantized-llm/index.html` |
 
 ```bash

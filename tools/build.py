@@ -28,7 +28,7 @@ PAGES = [  # (source, output, path back to the site root, current nav item, unus
     ("index.html", "index.html", "", "", ""),
     ("sharar.html", "projects/sharar/index.html", "../../", "overview", ""),
     ("blog.html", "blog/index.html", "../", "blog", ""),
-    ("posts/sharar-paper.html", "blog/sharar-paper/index.html", "../../", "blog", ""),
+    ("posts/sharar-paper.html", "blog/hibana/index.html", "../../", "blog", ""),
     ("posts/repairing-quantized-llm.html", "blog/repairing-quantized-llm/index.html", "../../", "blog", ""),
 ]
 LOGO = ('<svg class="logo" width="24" height="24" viewBox="0 0 100 100" aria-hidden="true"><defs>'
@@ -50,6 +50,7 @@ FAVICON_FILES = ('<link rel="icon" type="image/png" sizes="32x32" href="{root}fa
                  '<link rel="apple-touch-icon" sizes="180x180" href="{root}apple-touch-icon.png?v=2">')  # bump v to refresh caches
 MIME = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png"}  # {{IMG:...}} data URIs
 MONTHS = "January February March April May June July August September October November December".split()
+MOVED = {"blog/sharar-paper/index.html": "blog/hibana/"}  # old address -> new one; GitHub Pages serves a redirect page
 RESULTS = json.loads((ROOT / "data/results.json").read_text())
 
 
@@ -194,6 +195,15 @@ def main():
     (ROOT / "site/assets").mkdir(exist_ok=True)
     for f in (SRC / "assets").iterdir():  # images as files: search engines index them, pages stay small
         (ROOT / "site/assets" / f.name).write_bytes(f.read_bytes())
+    for old, new in MOVED.items():  # keeps old links working (#anchors too); search engines follow it as a move
+        root = "../" * old.count("/")
+        (ROOT / "site" / old).parent.mkdir(parents=True, exist_ok=True)
+        (ROOT / "site" / old).write_text(
+            f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>Moved</title>\n'
+            f'<link rel="canonical" href="{BASE}{new}">\n'
+            f'<meta http-equiv="refresh" content="0; url={root}{new}">\n'
+            f'<script>location.replace("{root}{new}" + location.hash)</script>\n</head>\n'
+            f'<body><p>This page moved to <a href="{root}{new}">{BASE}{new}</a>.</p></body>\n</html>\n')
     # the sitemap lists every page for search engines; robots.txt (written by the deploy workflow) points to it
     (ROOT / "site/sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
