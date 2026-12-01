@@ -172,7 +172,7 @@ table.acc td:first-child, table.acc th:first-child { text-align: left; }
       <li>\(b\): a far page, 64 consecutive tokens that lie before the newest 512. The newest tokens count in the softmax but are never picked.</li>
       <li>\(q\) and \(k\) are the ones the target attends with, RoPE included, so \(s_b\) follows the target's own attention at that layer.</li>
     </ul>
-    <p><b>What does the scan cost?</b> The target's attention does not return how much each page received, so one extra kernel reads the layer's keys again. Run alone it takes 0.2 ms at 16K context, 0.5 ms at 64K and 0.9 ms at 128K for one request (Inkling-2-Mini, FP8 keys).</p>
+    <p><b>What does the scan cost?</b> The target's attention does not report how much attention each page received, so one extra kernel reads the middle layer's cached keys again. Its cost grows with the number of cached tokens it reads. Run alone on Inkling-2-Mini (FP8 keys), it takes 0.2 ms at 16K context, 0.5 ms at 64K and 0.9 ms at 128K for one request, and 1.7 ms for four requests at 64K. In serving it runs beside the verify pass (see System optimizations), where it is slower but finishes well before the pass does: with four long requests decoding together (310K cached tokens in total) it takes 4.9 ms on average, with 45 ms of the verify pass still to run.</p>
     <h3>Accepted length results</h3>
     <p><b>EAGLE-3 (full-KV drafter).</b> At 128K, accepted length rises from 1.08 to 1.76 on RULER and 1.07 to 2.67 on MRCR.</p>
     <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig4.png}}" alt="EAGLE-3 on Llama-3" width="1460" height="640" loading="lazy"></div></div>
