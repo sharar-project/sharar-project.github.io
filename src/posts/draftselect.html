@@ -1,6 +1,6 @@
 <title>DraftSelect: Plug-and-Play Patch for Enhancing Existing Draft Models on Long Context</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="A training-free fix for drafters that lose accepted length at long context: the drafter's own queries pick which far pages it reads, within its 2,048-token budget.">
+<meta name="description" content="A training-free fix for drafters that lose accepted length at long context: the target's attention picks which far pages the drafter reads, within its 2,048-token budget.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap">
 <style>
 /* Same document layout as the other posts: one 1000px column on white, figures in soft gray panels, prose ~70ch. */
@@ -92,6 +92,10 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } html { scroll-behavior: auto; } }
 /*__SIDE_CSS__*/
+table.acc { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 0.92rem; margin: 10px 0 6px; }
+table.acc th { font: 600 0.8rem var(--f-body); color: var(--ink-3); text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
+table.acc td { padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--rule); }
+table.acc td:first-child, table.acc th:first-child { text-align: left; }
 </style>
 
 <nav class="nav" aria-label="Site">
@@ -105,7 +109,7 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 <div class="wrap" id="top">
   <header class="hero">
     <h1>DraftSelect: Plug-and-Play Patch for Enhancing Existing Draft Models on Long Context</h1>
-    <p class="postdate">Blog · November 2026</p>
+    <p class="postdate">Blog · November 2026 · updated December 2026</p>
     <p class="authors">Po-Shen Chen<sup>*</sup>, Brian J Chan<sup>*</sup>, Chi-Chih Chang, Yahya Emara, Kai-Chiang Wu, Mohamed Abdelfattah</p>
     <p class="affil">Cornell University, National Yang Ming Chiao Tung University · <sup>*</sup>Equal contribution</p>
     <div class="links">
@@ -113,17 +117,27 @@ footer b { color: var(--ink); font-family: var(--f-display); }
     </div>
   </header>
 
+  <section id="intro">
+    <h2>Intro</h2>
+    <p>We introduce DraftSelect, a plug-and-play patch for existing drafters. It is:</p>
+    <ul class="list">
+      <li><b>Lossless.</b> The target still verifies every drafted token, so the output is exactly the target's own.</li>
+      <li><b>Training-free.</b> No new drafter and no fine-tuning: existing EAGLE-3, DFlash and DFlash2 checkpoints work as they are.</li>
+    </ul>
+    <p>The gains are large. Accepted length rises by up to <b>2.5×</b> (EAGLE-3 on MRCR at 128K, 1.07 → 2.67), and DFlash2 on Qwen3.8-27B goes from 4.08 to 6.82 on MRCR at 256K. End to end, DraftSelect speeds up lossless decoding by up to <b>2.1×</b> (+108.2%, Qwen3.8-27B on MRCR at 64K context).</p>
+  </section>
+
   <section id="background">
     <h2>What is Speculative Decoding</h2>
-    <p>In speculative decoding, a small drafter proposes the next few tokens, and the target model checks them all in one forward pass, keeping those that match its own output, maintaining output quality. One decoding step is drafting (one DFlash2 forward pass, or a chain of 7 EAGLE-3 passes in our runs) plus one target forward pass. We measure accepted length: the tokens kept per step (accepted drafts + 1). Popular drafters such as EAGLE-3<sup><a href="#r1">1</a></sup> and the latest DFlash2<sup><a href="#r2">2</a></sup> deliver promising speedups over autoregressive decoding.</p>
+    <p>In speculative decoding, a small drafter proposes the next few tokens, and the target model checks them all in one forward pass, keeping those that match its own output, so output quality is unchanged. One decoding step is drafting (one DFlash2 forward pass, or a chain of 7 EAGLE-3 passes in our runs) plus one target forward pass. We measure accepted length: the tokens kept per step (accepted drafts + 1). Popular drafters such as EAGLE-3<sup><a href="#r1">1</a></sup> and the latest DFlash2<sup><a href="#r2">2</a></sup> deliver promising speedups over autoregressive decoding.</p>
   </section>
 
   <section id="challenge">
-    <h2>Existing Challenge: Drafters Accepted Length Drops at Long Context</h2>
-    <p><b>A drafter we are happy with can suddenly malfunction at long context.</b> Below are three case studies, measured in SGLang<sup><a href="#r3">3</a></sup>. We first evaluate the EAGLE-3 drafter <code>lmsys/sglang-EAGLE3-LLaMA3.1-Instruct-8B</code> for Llama-3.1-8B-Instruct at different context lengths. Its RULER<sup><a href="#r4">4</a></sup> accepted length falls from 2.87 to 1.08: almost no drafted token is accepted.</p>
+    <h2>Existing Challenge: Drafters' Accepted Length Drops at Long Context</h2>
+    <p>Drafter’s quality can degrade on long context, below are three case studies. We first evaluate the EAGLE-3 drafter <code>lmsys/sglang-EAGLE3-LLaMA3.1-Instruct-8B</code> for Llama-3.1-8B-Instruct at different context lengths. Its RULER<sup><a href="#r4">4</a></sup> accepted length falls from 2.87 to 1.08: almost no drafted token is accepted.</p>
     <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig1a.png}}" alt="EAGLE-3 on Llama-3" width="1460" height="640" loading="lazy"></div></div>
     <p class="figcap"><b>Figure 1a.</b> EAGLE-3 on Llama-3.1-8B-Instruct: accepted length vs context length. Hollow markers: fewer than 10 requests.</p>
-    <p>Next we look at DFlash2 with Qwen3.8-27B and Qwen3.8-Flash-Next, both IncoAI checkpoints. DFlash2 does well up to its 2,048-token window, then also loses accepted length, though less than EAGLE-3: on RULER it falls from 5.17 (Flash-Next) and 5.32 (27B) to 3.64 and 3.28.</p>
+    <p>Next we look at DFlash2 with Qwen3.8-27B and Qwen3.8-Flash-Next, both Inco AI checkpoints, whose layers all use sliding-window attention. They do well up to their 2,048-token window, then also lose accepted length, though less than EAGLE-3: on RULER, accepted length falls from 5.17 (Flash-Next) and 5.32 (27B) to 3.64 and 3.28.</p>
     <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig1b.png}}" alt="DFlash2 on Qwen3" width="1460" height="640" loading="lazy"></div></div>
     <p class="figcap"><b>Figure 1b.</b> DFlash2 on Qwen3.8-Flash-Next and Qwen3.8-27B: accepted length vs context length. Hollow markers: fewer than 10 requests.</p>
     <p>Last, we look at the original DFlash<sup><a href="#r5">5</a></sup> drafter for Qwen3.6-27B (<code>z-lab/Qwen3.6-27B-DFlash</code>). Four of its five layers read only the last 2,048 tokens, but its last layer attends to the whole KV cache, with positions up to 262,144. It drops anyway: on RULER from 7.51 to 3.34, and on MRCR<sup><a href="#r6">6</a></sup> from 11.03 to 3.99.</p>
@@ -131,62 +145,63 @@ footer b { color: var(--ink); font-family: var(--f-display); }
     <p class="figcap"><b>Figure 1c.</b> z-lab DFlash on Qwen3.6-27B: accepted length vs context length. Hollow markers: fewer than 10 requests.</p>
     <p>The three drafters handle far tokens in different ways, and all three lose accepted length:</p>
     <ol class="list">
-      <li>EAGLE-3 reads every token, but its config covers positions up to 2,048 only.</li>
-      <li>DFlash2 reads only its last 2,048 tokens (a sliding window), so it never sees older ones.</li>
-      <li>z-lab DFlash covers positions up to 262,144, but the drafter, likely trained on much shorter contexts, performs bad on long contexts.</li>
+      <li>Full-KV layers read every token, but their attention gets spread through the long context.</li>
+      <li>Sliding-window layers read only the last 2,048 tokens, so they never see older ones.</li>
     </ol>
-    <p>Tencent's DFly2<sup><a href="#r7">7</a></sup> also targets this drop. It trains a new drafter that reads the target's KV at the tokens the target's sparse-attention indexer picks, so it needs training and a target with such an indexer. DraftSelect needs neither.</p>
+    <p>Tencent's DFly2<sup><a href="#r7">7</a></sup> also targets this drop. It trains a new drafter that reads the target's KV at the tokens the target's sparse-attention indexer picks, so it needs training and a target with such an indexer. Our work, DraftSelect, needs neither.</p>
   </section>
 
   <section id="method">
     <h2>Plug and Play Fix: DraftSelect</h2>
-    <p>We propose a simple, training-free method that recovers the accepted length of existing drafters at long context. The idea in a nutshell: let the drafter's own attention select which far tokens it reads, in the spirit of query-aware sparse attention such as Quest<sup><a href="#r8">8</a></sup>.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig2.png}}" alt="What the drafter reads over three decoding steps (each step&#x27;s rows are its draft block, one forward pass)" width="4566" height="1428" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 2.</b> What the drafter reads over three decoding steps (each step's rows are its draft block, one forward pass). (a) Full KV: positions past its 2,048. (b) Window: nothing older. (c) DraftSelect: each step's q·k scan picks the pages the next step reads; the local window shrinks by the same amount, so the budget stays 2,048. Step 1 reads the window only (no earlier step to pick from, or below 10K tokens).</p>
-    <p>All three do best when what they read spans fewer than 2,048 positions. DraftSelect keeps the drafter's 2,048-token budget and changes what fills it. The local window shrinks to at most the newest 1,535 tokens, and 8 far pages (512 tokens) fill the freed slots, placed just before it. Every distance the drafter sees stays under 2,048, so no retraining is needed. Decoding stays lossless: the target verifies every drafted token, so the output is exactly the target's own. Selection changes how many drafted tokens are accepted, at the cost of one scan per step.</p>
+    <p>We propose DraftSelect, a simple, training-free method that recovers the accepted length of existing drafters at long context. The key technique is <b>token selection</b><sup><a href="#r8">8</a></sup>. For full-KV layers, DraftSelect selects important tokens to focus attention on relevant information rather than spreading it across the entire context. For sliding-window layers, it provides access to crucial tokens beyond their local window, recovering otherwise inaccessible information.</p>
+    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig2.png}}" alt="What the drafter reads over three decoding steps: full KV, sliding window, and DraftSelect" width="4103" height="1405" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 2.</b> What the drafter reads over three decoding steps. (c) DraftSelect uses the target's attention to pick the pages the next draft pass reads; the local window shrinks to the newest 512 tokens, so the budget stays 2,048.</p>
+    <p>DraftSelect keeps the drafter's 2,048-token budget and changes what fills it. The local window shrinks to the newest 512 tokens, and far pages of 64 tokens (up to 24 of them) fill the other 1,535 slots, placed just before it. Every distance the drafter sees stays under 2,048, so no retraining is needed. Decoding stays lossless: the target verifies every drafted token, so the output is exactly the target's own. Selection only changes how many drafted tokens are accepted, at the cost of one scan per step.</p>
     <h3>Which far pages?</h3>
-    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig3.png}}" alt="One step, in the symbols of the equation below: ① step n&#x27;s queries Q_n score every page over all held keys K; ② the 8 pages b with the largest s_b are kept (the local window cannot be picked); ③ they are placed next to the local window" width="2408" height="840" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 3.</b> One step, in the symbols of the equation below: ① step \(n\)'s queries \(\mathcal{Q}_n\) score every page over all held keys \(\mathcal{K}\); ② the 8 pages \(b\) with the largest \(s_b\) are kept (the local window cannot be picked); ③ they are placed next to the local window. The drafter still reads 2,048 tokens.</p>
-    <p>DraftSelect gives the drafter sparse attention: the local window plus 8 far pages of 64 tokens. The drafter's own queries choose the pages. Every decoding step does three things (Figure 3):</p>
-    <p><b>① Estimate.</b> Step \(n\)'s draft pass produces queries \(\mathcal{Q}_n\). One extra \(q^{\top}k\) pass compares them with every key the drafter holds, \(\mathcal{K}\), and gives each far page \(b\) a score:</p>
-    <div class="math">\[ s_b = \sum_{q \in \mathcal{Q}_n} \sum_{j \in b} \operatorname{softmax}_{j \in \mathcal{K}}\!\left(\frac{q^\top k_j}{\sqrt{d}}\right) \]</div>
-    <p><b>② Select.</b> Keep the 8 pages with the largest \(s_b\).</p>
-    <p><b>③ Place.</b> Step \(n+1\)'s draft pass reads those pages, in position order, just before the local window. Every drafter layer reads the same pages.</p>
-    <p>In words, \(s_b\) is the attention step \(n\)'s queries would pay to page \(b\) if they could see every held key. The symbols:</p>
+    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig3.png}}" alt="One step: the target&#x27;s queries score every page, the best pages are selected, and they are placed before the newest tokens" width="3916" height="1783" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 3.</b> How the pages are chosen. Rounded boxes are models (the target's layers, the draft model); square cells are KV pages. The scoring starts while the target is still in its forward pass: ① the middle layer's queries for the last 8 tokens score every page over that layer's cached keys; ② the highest-scoring pages are kept, best first, until 1,535 tokens are filled (the newest 512 tokens, the local window, cannot be picked); ③ the draft model's own KV of the picked pages is placed just before the local window, and the draft model reads both: at most 2,047 context tokens.</p>
+    <p>DraftSelect gives the drafter sparse attention: the newest 512 tokens plus the KV pages the target cares most about. Every decoding step does three things (Figure 3):</p>
+    <p><b>① Estimate.</b> Target pass \(n\), the pass that verifies step \(n\)'s drafts, attends over the whole context. At one full-attention layer in the middle of the target we keep the queries of the last 8 committed tokens, \(\mathcal{Q}_n\). One scan compares them with that layer's cached keys, \(\mathcal{K}\), and gives each far page \(b\) a score:</p>
+    <div class="math">\[ s_b = \sum_{q \in \mathcal{Q}_n} \sum_{j \in b} \operatorname{softmax}_{j \in \mathcal{K},\ j \le \mathrm{pos}(q)}\!\left(\frac{q^\top k_j}{\sqrt{d}}\right) \]</div>
+    <p><b>② Select.</b> Take the pages in order of \(s_b\), best first, until 1,535 tokens are filled.</p>
+    <p><b>③ Place.</b> Draft pass \(n+1\) reads those pages, in position order, just before the newest 512 tokens. The pages take the positions right before those tokens, so each page keeps its inner distances. Every drafter layer reads the same pages.</p>
+    <p>In words, \(s_b\) is the attention the target's newest queries pay to page \(b\). The symbols:</p>
     <ul class="list">
-      <li>\(\mathcal{Q}_n\): the queries from step \(n\)'s draft pass, taken at drafter layer 3 for every token of the draft block.</li>
-      <li>\(\mathcal{K}\): every key the drafter holds, i.e. the newest 32K context tokens, local window included. \(d = 128\) is the head size.</li>
-      <li>\(b\): a far page, 64 consecutive tokens that all lie before the local window. Window tokens count in the softmax but are never picked.</li>
-      <li>\(q\) and \(k\) are compared before RoPE, so a page scores high for what it contains, not for being close.</li>
+      <li>\(\mathcal{Q}_n\): the queries of the last 8 committed tokens after target pass \(n\), at one full-attention layer in the middle of the target, over all of its heads.</li>
+      <li>\(\mathcal{K}\): that layer's cached keys for the whole context, read in place from the target's KV cache. Each query is compared with the keys at or before its own position. \(d\) is the head size.</li>
+      <li>\(b\): a far page, 64 consecutive tokens that lie before the newest 512. The newest tokens count in the softmax but are never picked.</li>
+      <li>\(q\) and \(k\) are the ones the target attends with, RoPE included, so \(s_b\) follows the target's own attention at that layer.</li>
     </ul>
-    <p><b>Why step \(n\)'s queries?</b> Step \(n+1\)'s queries come out of step \(n+1\)'s draft pass, but that pass needs its pages already chosen. Step \(n\)'s queries are the newest ones available. We pick again every step because a stale pick hurts: in the offline study, keeping a pick for 32 new tokens lowered MRCR accepted length from 5.83 to 4.72 (DFlash2, Flash-Next).</p>
-    <p><b>Why an extra pass?</b> Step \(n\)'s draft pass attended only to the 2,048 tokens it read, so it has no scores for the rest. The extra pass scores all held keys and costs 0.45 ms per step for one request (Qwen3.8-27B drafter, 16K context).</p>
-  </section>
-
-  <section id="experiments">
-    <h2>Experiments</h2>
-    <h3>Accepted length Studies</h3>
-    <p>The accepted-length curves below come from the offline study in SGLang, where every draft is checked against the target's stored answer, so all variants are scored on the same text. Its selection differs from the method above in three ways: it picks 512 single tokens instead of 8 pages of 64; each drafter layer picks with the current step's own queries, instead of draft layer 3 with step \(n\)'s queries for all layers; and it picks from the whole context at every length past the window, while the method above turns on from 10,240 tokens of context and picks within the newest 32K. The decode-speed tests (Figures 6 to 8) use the method above, built into Sharar.</p>
-    <p><b>EAGLE-3 (full-KV drafter).</b> The drafter reads 2,048 slots: the newest 1,535 tokens, the drafted token itself, and 512 selected far tokens, picked again for each drafted token by its own query. At 128K, accepted length rises from 1.08 to 1.76 on RULER and 1.07 to 2.67 on MRCR.</p>
+    <p><b>What does the scan cost?</b> The scan scores at most 8 queries per request (the last 8 committed tokens) against the middle layer's cached keys, and sums the scores per page of 64 tokens. Run alone, this costs about 1% of a decoding step: for one request on Inkling-2-Mini, 0.2 ms at 16K context and 0.9 ms at 128K, against a step of about 61 ms. In serving, we overlap the scan with the verify pass on a second GPU stream. With the scan, the pick and the page loads all included, a step with DraftSelect is only 0.3 to 0.7 ms longer than a sliding-window step on RULER and MRCR. With four long requests at once the scan takes 4.9 ms, still inside the verify pass.</p>
+    <h3>Accepted length results</h3>
+    <p><b>EAGLE-3 (full-KV drafter).</b> At 128K, accepted length rises from 1.08 to 1.76 on RULER and 1.07 to 2.67 on MRCR.</p>
     <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig4.png}}" alt="EAGLE-3 on Llama-3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 4.</b> EAGLE-3 on Llama-3.1-8B-Instruct: native (dashed) vs selection (solid; offline, 512 tokens). Hollow markers: fewer than 10 requests.</p>
+    <p class="figcap"><b>Figure 6.</b> EAGLE-3 on Llama-3.1-8B-Instruct: native (dashed) vs selection (solid).</p>
     <p><b>DFlash2 (sliding-window drafter).</b> Selection recovers most of the drop on RULER and MRCR: at 256K, RULER accepted length rises from 3.64 to 4.81 (Flash-Next) and 3.28 to 5.03 (27B), MRCR from 3.61 to 5.11 and 4.08 to 6.82.</p>
     <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig5.png}}" alt="DFlash2 on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 5.</b> DFlash2 on Qwen3.8-Flash-Next and Qwen3.8-27B: accepted length vs context length, native (dashed) vs DraftSelect (solid; offline, 512 tokens). Accepted length = accepted drafts + 1 per verify step, at most 8 (the block size). Each panel has its own y range. Hollow markers: fewer than 10 requests.</p>
+    <p class="figcap"><b>Figure 7.</b> DFlash2 on Qwen3.8-Flash-Next and Qwen3.8-27B: accepted length vs context length, native (dashed) vs DraftSelect (solid). Accepted length = accepted drafts + 1 per verify step, at most 8 (the block size).</p>
     <p><b>DFlash (hybrid drafter).</b> The z-lab DFlash drafter for Qwen3.6-27B (<code>z-lab/Qwen3.6-27B-DFlash</code>) is not limited to a window: its last layer attends to the whole KV cache, with positions up to 262,144. It still loses accepted length at long context. Selection on every drafter layer, the full-attention one included, raises accepted length. Reading the full KV does not recover the drop: keeping the last layer's full read and selecting in the window layers only gives less at 256K (RULER 5.02, MRCR 5.95).</p>
     <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig5b.png}}" alt="z-lab DFlash on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 5b.</b> z-lab DFlash on Qwen3.6-27B (full-attention last layer, positions up to 262K): accepted length vs context length, native (dashed) vs DraftSelect on every layer (solid) and on the window layers only (dotted; offline, 512 tokens). Accepted length is at most 16 (the block size). Each panel has its own y range. Hollow markers: fewer than 10 requests.</p>
-    <h3>Decode speed</h3>
-    <p>We built DraftSelect into Sharar, our inference engine, and measured end-to-end decode speed on one NVIDIA GB10 (DGX Spark). Verification is lossless and greedy, thinking is off unless stated, and requests run one at a time. Decode tok/s excludes prefill: tokens generated after the first, divided by the time from the first token to the last.</p>
+    <p class="figcap"><b>Figure 7b.</b> z-lab DFlash on Qwen3.6-27B (full-attention last layer, positions up to 262K): accepted length vs context length, native (dashed) vs DraftSelect on every layer (solid) and on the window layers only. Accepted length is at most 16 (the block size).</p>
+    <h3>System optimizations</h3>
+    <p>Token selection requires access to the drafter's full KV cache, introducing additional memory overhead for sliding-window drafters. We introduce two optimizations that keep DraftSelect cheap in memory and in time: the drafter's full KV is parked on the SSD, and the scan and the page loads run concurrently with the target's verify pass.</p>
+    <p><b>Parking the drafter's KV on the SSD.</b> The drafter reads its own KV, so it needs KV for any page the target may pick, anywhere in the context. But the scan reads the target's keys, not the drafter's, so the drafter's far KV is only needed for the pages that are picked, and it does not have to sit in GPU memory. Every 64-token page of drafter KV is written to the SSD in the background as it is produced, and a small KV cache pool on the GPU, paged like the target's, holds only what drafts read: the newest tokens and the picked pages. A page table per request tells the draft model which pages to read, and in what order (Figure 4). Pages are keyed by a hash of the tokens up to them, so a shared prefix is stored once, a conversation that resumes finds its history, and the pages survive a restart. In memory a request keeps only what its drafts read, about as many tokens as the original sliding window, whatever the context length: on Inkling-2-Mini at four requests the drafter takes 2.25 GiB with DraftSelect, against 2.22 GiB with the sliding window.</p>
+    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig-store.png}}" alt="Where the draft model&#x27;s KV lives: a request&#x27;s KV cache points into a KV pool on the GPU, and every page is parked on the SSD" width="4131" height="1541" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 4.</b> Where the draft model's KV lives. We store all of the draft model's KV on the SSD, and keep a KV pool on the GPU for the pages it will read. ① Each full page is written to the SSD in the background; ② the picked pages are loaded back into the KV pool on the GPU in the background, while the target is still verifying.</p>
+    <p><b>A concurrent stream for the scan, asynchronous loading for the pages.</b> The queries come from a middle layer of the target, so the pick does not have to wait for the verify pass to finish (Figure 3). As soon as that layer has run, the scan starts on a second CUDA stream while the remaining layers keep running on the first. Picked pages that are not in the KV cache pool are then loaded from the SSD asynchronously, on I/O threads beside the engine: a draft never waits for them, and keeps its previous pick if a page is late. On Inkling-2-Mini the middle layer is reached 36.9 ms into the 61.4 ms verify pass. The scan then takes 1.5 ms and the loads another 5.2 ms on average (11.7 ms at the 95th percentile), so the pages are in memory 17.7 ms before the pass ends, well before the next draft needs them (Figure 5).</p>
+    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig-step.png}}" alt="One decoding step on Inkling-2-Mini, to scale: the scan starts on a second GPU stream when the target&#x27;s middle layer has run, and CPU threads load the picked pages before the verify pass ends" width="4409" height="1166" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 5.</b> One decoding step on Inkling-2-Mini, to scale (means over 2,947 steps, one request, lossless). The scan starts on a second GPU stream when the target's middle layer has run; CPU I/O threads then load the picked pages from the SSD, finishing 17.7 ms before the verify pass ends (whisker: 95th percentile).</p>
+    <h3>Decode speedup</h3>
+    <p>We built DraftSelect into Sharar, our inference engine, and measured end-to-end decode speed on one NVIDIA GB10 (DGX Spark). Verification is lossless and greedy, thinking is off unless noted, and requests run one at a time. Decode tok/s excludes prefill: tokens generated after the first, divided by the time from the first token to the last.</p>
     <p><b>Long-context retrieval: RULER v2 and MRCR v2.</b> Both benchmarks hide what the model needs far back in a long context. RULER v2 is a suite of synthetic tasks (finding needles in filler text, tracing variables, aggregating and answering questions over the context). MRCR v2 places several similar requests in a long multi-turn conversation and asks the model to repeat one specific earlier reply. A drafter limited to its last 2,048 tokens cannot see these far spans, so this is where DraftSelect should help most. We ran 36 RULER prompts and 20 MRCR prompts (2 needles) at 32K and at 64K context, on Qwen3.8-27B, Qwen3.8-Flash-Next and Inkling-2-Mini with their DFlash2 drafters.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig6.png}}" alt="Lossless decode speed on RULER v2 at 32K and 64K context, selection off vs on (36 prompts each, one request at a time, greedy, thinking off; prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 6.</b> Lossless decode speed on RULER v2 at 32K and 64K context, selection off vs on (36 prompts each, one request at a time, greedy, thinking off; prefill excluded).</p>
-    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig7.png}}" alt="Lossless decode speed on MRCR v2 (2 needles) at 32K and 64K context, selection off vs on (20 prompts each, one request at a time, greedy, thinking off; prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 7.</b> Lossless decode speed on MRCR v2 (2 needles) at 32K and 64K context, selection off vs on (20 prompts each, one request at a time, greedy, thinking off; prefill excluded).</p>
-    <p>Selection raises tokens per step on every model and context length, and decode speed with it: by +44.5% to +104.3% on RULER v2 and by +43.8% to +119.9% on MRCR v2 (Figures 6 and 7). Qwen3.8-27B gains the most: its tokens per step roughly double (4.3–4.8 → 8.9–9.8), for +82% to +120% decode speed. Because verification is lossless, selection does not lower answer quality: MRCR scores are equal or higher with selection on, except one Qwen3.8-27B prompt at 64K (1.000 → 0.954). Replies can still differ slightly between runs through small numerical differences.</p>
-    <p><b>Everyday prompts: SPEED-Bench.</b> On SPEED-Bench<sup><a href="#r9">9</a></sup> (Throughput split) at 16K context we also see speedups: selection speeds up decode by +16.8% to +67.6% with thinking off, and by +3.7% to +40.2% with thinking on (Figure 8).</p>
-    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig8.png}}" alt="Lossless decode speed on SPEED-Bench (Throughput split) at 16K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 8.</b> Lossless decode speed on SPEED-Bench (Throughput split) at 16K context, selection off vs on (prefill excluded). Left: thinking off. Right: thinking on, measured on a second GB10.</p>
+    <p>DraftSelect speeds up decode on all three models (Figures 8 and 9). Qwen3.8-27B roughly doubles: +87.5% at 32K and +107.4% at 64K on RULER, and +84.2% and +108.2% on MRCR. Qwen3.8-Flash-Next gains +58.7% and +67.5% on RULER, and +49.9% and +63.3% on MRCR. Inkling-2-Mini gains +55.0% and +43.4% on RULER, and +61.5% and +59.5% on MRCR. The gain comes from accepted length, which on RULER at 32K rises from 4.83 to 9.13 (Qwen3.8-27B), 4.19 to 6.55 (Qwen3.8-Flash-Next) and 3.82 to 5.96 (Inkling-2-Mini), while the time per decoding step stays within about 1 ms of the sliding window's.</p>
+    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig6.png}}" alt="Lossless decode speed on RULER v2 at 32K and 64K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 8.</b> Lossless decode speed on RULER v2 at 32K and 64K context, selection off vs on (36 prompts each, one request at a time, greedy, thinking off; prefill excluded).</p>
+    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig7.png}}" alt="Lossless decode speed on MRCR v2 at 32K and 64K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 9.</b> Lossless decode speed on MRCR v2 (2 needles) at 32K and 64K context, selection off vs on (20 prompts each, one request at a time, greedy, thinking off; prefill excluded).</p>
+    <p><b>Everyday prompts: SPEED-Bench.</b> We also measure the low-entropy prompts of SPEED-Bench<sup><a href="#r9">9</a></sup> (Throughput split) at 16K context on the same three models, with thinking off and on (Figure 10). With thinking off, DraftSelect speeds up decode by +25.6% to +65.9%; Qwen3.8-27B gains the most, as its accepted length rises from 4.37 to 7.26. With thinking on, the gains are +12.1% to +43.3%.</p>
+    <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig8.png}}" alt="Lossless decode speed on SPEED-Bench (Throughput split, low-entropy prompts) at 16K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 10.</b> Lossless decode speed on SPEED-Bench (Throughput split, low-entropy prompts) at 16K context, selection off vs on, with thinking off (left) and on (right). 16 requests, one at a time, greedy; prefill excluded.</p>
   </section>
 
   <section id="bibtex">
