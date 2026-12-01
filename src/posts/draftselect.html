@@ -172,7 +172,7 @@ table.acc td:first-child, table.acc th:first-child { text-align: left; }
       <li>\(b\): a far page, 64 consecutive tokens that lie before the newest 512. The newest tokens count in the softmax but are never picked.</li>
       <li>\(q\) and \(k\) are the ones the target attends with, RoPE included, so \(s_b\) follows the target's own attention at that layer.</li>
     </ul>
-    <p><b>What does the scan cost?</b> Run alone, about 1% of a decoding step: for one request on Inkling-2-Mini the scan takes 0.2 ms at 16K context and 0.9 ms at 128K, against a step of about 61 ms. In serving it overlaps with the verify pass, on a second GPU stream. With the scan, the pick and the page loads all included, a step with DraftSelect is only 0.3 to 0.7 ms longer than without it on RULER and MRCR. With four long requests at once the scan takes 4.9 ms, still inside the verify pass.</p>
+    <p><b>What does the scan cost?</b> Run alone, about 1% of a decoding step: for one request on Inkling-2-Mini the scan takes 0.2 ms at 16K context and 0.9 ms at 128K, against a step of about 61 ms. In serving, we overlap the scan with the verify pass on a second GPU stream. With the scan, the pick and the page loads all included, a step with DraftSelect is only 0.3 to 0.7 ms longer than a sliding-window step on RULER and MRCR. With four long requests at once the scan takes 4.9 ms, still inside the verify pass.</p>
     <h3>Accepted length results</h3>
     <p><b>EAGLE-3 (full-KV drafter).</b> At 128K, accepted length rises from 1.08 to 1.76 on RULER and 1.07 to 2.67 on MRCR.</p>
     <div class="card"><div class="plate"><img src="{{IMG:draftselect-fig4.png}}" alt="EAGLE-3 on Llama-3" width="1460" height="640" loading="lazy"></div></div>
