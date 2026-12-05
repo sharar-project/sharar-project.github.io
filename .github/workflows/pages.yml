@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       pr: ${{ steps.prs.outputs.pr }}
+      changed: ${{ steps.changed.outputs.urls }}
     permissions:
       contents: read
       pull-requests: read
@@ -34,6 +35,7 @@ jobs:
         with:
           ref: main
           persist-credentials: false
+          fetch-depth: 0  # full history: each page's <lastmod> is the date of the last commit that changed it
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -81,6 +83,9 @@ jobs:
             fi
           done < "$RUNNER_TEMP/prs.txt"
           printf 'User-agent: *\nDisallow: /pr-preview/\n\nSitemap: https://sharar-project.github.io/sitemap.xml\n' > site/robots.txt
+      - name: Pages that changed since the live deploy
+        id: changed
+        run: echo "urls=$(python3 tools/indexnow.py changed site/sitemap.xml)" >> "$GITHUB_OUTPUT"
       - name: Serve the files as they are
         run: touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
@@ -101,6 +106,21 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  indexnow:
+    # after the deploy, so the engines fetch the new pages; a failed ping only warns
+    needs: [build, deploy]
+    if: needs.build.outputs.changed != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Tell Bing and the other IndexNow engines which pages changed
+        env:
+          URLS: ${{ needs.build.outputs.changed }}
+        run: python3 tools/indexnow.py ping $URLS || echo "::warning::IndexNow ping failed"
 
   comment:
     needs: [build, deploy]

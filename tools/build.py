@@ -13,6 +13,7 @@ import base64
 import html
 import json
 import re
+import subprocess
 from pathlib import Path
 
 SITE = "Sharar"  # the umbrella site's name; one place to change it
@@ -52,6 +53,8 @@ FAVICON_FILES = ('<link rel="icon" type="image/png" sizes="32x32" href="{root}fa
                  '<link rel="apple-touch-icon" sizes="180x180" href="{root}apple-touch-icon.png?v=2">')  # bump v to refresh caches
 MIME = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png"}  # {{IMG:...}} data URIs
 MONTHS = "January February March April May June July August September October November December".split()
+FEED = "blog/feed.xml"  # Atom feed of the posts, for feed readers and search engines
+CHANGED = {}  # source -> date of its last commit (last_change)
 MOVED = {"blog/sharar-paper/index.html": "blog/hibana/", "blog/draftselect/index.html": "blog/hidraft/"}  # old address -> new one; GitHub Pages serves a redirect page
 RESULTS = json.loads((ROOT / "data/results.json").read_text())
 
@@ -99,31 +102,65 @@ def text_of(m):
     return html.unescape(re.sub(r"<sup>.*?</sup>|<[^>]+>", "", m.group(1))).strip() if m else ""
 
 
-def search_meta(page, out, image):
-    """Tags for search engines and link previews: canonical URL, Open Graph / Twitter cards, and for posts the article
-    data (schema.org JSON-LD and Google Scholar's citation_* tags) read from the post's own header."""
+def last_change(src):
+    """When a page last changed, from git: the newest commit that touched its source, the images it shows or the data
+    it reads (not the shared menus and footer). None outside a full git checkout (a shallow clone dates every file to
+    its one commit)."""
+    if src not in CHANGED:
+        text = (SRC / src).read_text()
+        paths = [SRC / src] + [SRC / "assets" / n for n in re.findall(r"\{\{IMG:([\w.-]+)\}\}", text)]
+        paths += [ROOT / "data" / n for n in re.findall(r"/\*__DATA:([\w.-]+)__\*/", text)]
+        paths += [ROOT / "data/results.json"] if "/*__RESULTS__*/" in text else []
+        git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+        try:
+            CHANGED[src] = git("log", "-1", "--format=%cI", "--", *map(str, paths)) or None \
+                if git("rev-parse", "--is-shallow-repository") == "false" else None
+        except (OSError, subprocess.CalledProcessError):
+            CHANGED[src] = None
+    return CHANGED[src]
+
+
+def post_info(page, out, src):
+    """A post's header as data: title, description, authors, publication date (the date line, or its data-published
+    attribute when the line shows only a month) and last change."""
+    d = re.search(r'class="postdate"(?: data-published="([\d-]+)")?>[^<]*?(' + "|".join(MONTHS) + r')(?: (\d+),)? (\d{4})', page)
+    date = d and (d.group(1) or f"{d.group(4)}-{MONTHS.index(d.group(2)) + 1:02d}" + (f"-{int(d.group(3)):02d}" if d.group(3) else ""))
+    return {"title": text_of(re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)) or text_of(re.search(r"<title>(.*?)</title>", page, re.S)),
+            "desc": html.unescape(re.search(r'<meta name="description" content="([^"]*)"', page).group(1)),
+            "authors": [n.strip() for n in text_of(re.search(r'<p class="authors">(.*?)</p>', page, re.S)).split(",") if n.strip()],
+            "published": date, "modified": last_change(src), "url": url_of(out)}
+
+
+def is_post(out):
+    return out.startswith("blog/") and out != "blog/index.html"
+
+
+def search_meta(page, out, image, src):
+    """Tags for search engines and link previews: canonical URL, Open Graph / Twitter cards, the blog's feed, and for
+    posts the article data (schema.org JSON-LD and Google Scholar's citation_* tags) read from the post's own header."""
     title = text_of(re.search(r"<title>(.*?)</title>", page, re.S))
     desc = html.unescape(re.search(r'<meta name="description" content="([^"]*)"', page).group(1))
     a = lambda t: html.escape(t, quote=True)
     tags = [f'<link rel="canonical" href="{url_of(out)}">',
+            f'<link rel="alternate" type="application/atom+xml" title="{SITE} blog" href="{BASE}{FEED}">',
             f'<meta property="og:site_name" content="{SITE}">',
-            f'<meta property="og:type" content="{"article" if out.startswith("blog/") and out != "blog/index.html" else "website"}">',
+            f'<meta property="og:type" content="{"article" if is_post(out) else "website"}">',
             f'<meta property="og:url" content="{url_of(out)}">',
             f'<meta property="og:title" content="{a(title)}">',
             f'<meta property="og:description" content="{a(desc)}">',
             f'<meta name="twitter:card" content="{"summary_large_image" if image else "summary"}">']
     if image:
         tags.append(f'<meta property="og:image" content="{BASE}assets/{image}">')
-    if out.startswith("blog/") and out != "blog/index.html":
-        authors = [n.strip() for n in text_of(re.search(r'<p class="authors">(.*?)</p>', page, re.S)).split(",") if n.strip()]
-        d = re.search(r'class="postdate">[^<]*?(' + "|".join(MONTHS) + r')(?: (\d+),)? (\d{4})', page)
-        date = d and f"{d.group(3)}-{MONTHS.index(d.group(1)) + 1:02d}" + (f"-{int(d.group(2)):02d}" if d.group(2) else "")
-        h1 = text_of(re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)) or title
+    if is_post(out):
+        info = post_info(page, out, src)
+        h1, authors, date = info["title"], info["authors"], info["published"]
         data = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": h1, "description": desc,
                 "url": url_of(out), "author": [{"@type": "Person", "name": n} for n in authors],
                 "publisher": {"@type": "Organization", "name": SITE, "url": BASE}}
         if date:
             data["datePublished"] = date
+        if info["modified"]:
+            data["dateModified"] = info["modified"]
         if image:
             data["image"] = f"{BASE}assets/{image}"
         tags.append('<script type="application/ld+json">' + json.dumps(data).replace("</", "<\\/") + "</script>")
@@ -162,7 +199,7 @@ def render(src, root, current, sub, text=None, out=None, img_files=False):
         named = re.search(r'<meta name="share-image" content="([\w.-]+)">\n?', page)
         first = named or re.search(r"\{\{IMG:([\w.-]+)\}\}", page)
         page = page.replace(named.group(0), "") if named else page
-        page = page.replace("</title>", "</title>\n" + search_meta(page, out, first and first.group(1)), 1)
+        page = page.replace("</title>", "</title>\n" + search_meta(page, out, first and first.group(1), src), 1)
     page = page.replace("<title>", "<!--FAVICON-->\n<title>", 1)
     page = re.sub(r"\{\{IMG:([\w.-]+)\}\}", lambda m: f"{root}assets/{m.group(1)}" if img_files else
                   f"data:image/{MIME[Path(m.group(1)).suffix]};base64,"
@@ -177,9 +214,34 @@ def full_page(page):
     return HEAD + page[:cut] + "\n</head>\n<body>\n" + page[cut:] + "\n</body>\n</html>\n"
 
 
+def feed(posts):
+    """The blog's Atom feed, newest post first."""
+    x = lambda t: html.escape(t, quote=False)
+    stamp = lambda d: d if "T" in d else d + "-01" * (2 - d.count("-")) + "T00:00:00Z"  # Atom wants a full date-time
+    posts = sorted(posts, key=lambda p: stamp(p["published"] or "1970"), reverse=True)
+    entries = []
+    for p in posts:
+        published = stamp(p["published"]) if p["published"] else None
+        updated = p["modified"] or published or "1970-01-01T00:00:00Z"
+        entries.append("  <entry>\n"
+            f'    <title>{x(p["title"])}</title>\n    <link href="{p["url"]}"/>\n    <id>{p["url"]}</id>\n'
+            + (f"    <published>{published}</published>\n" if published else "")
+            + f"    <updated>{updated}</updated>\n"
+            + "".join(f"    <author><name>{x(n)}</name></author>\n" for n in p["authors"])
+            + f'    <summary>{x(p["desc"])}</summary>\n  </entry>\n')
+    updated = max((p["modified"] or stamp(p["published"] or "1970")) for p in posts)
+    return ('<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n'
+            f"  <title>{SITE} blog</title>\n  <link href=\"{BASE}blog/\"/>\n  <link rel=\"self\" href=\"{BASE}{FEED}\"/>\n"
+            f"  <id>{BASE}blog/</id>\n  <updated>{updated}</updated>\n  <author><name>{SITE}</name></author>\n"
+            + "".join(entries) + "</feed>\n")
+
+
 def main():
+    posts = []
     for src, out, root, current, sub in PAGES:
         page = render(src, root, current, sub, out=out)
+        if is_post(out):
+            posts.append(post_info(page, out, src))
         assert "{{" not in page and "<!--__" not in page, f"unfilled placeholder in {src}"
         # GitHub Pages serves the icon and image files; the artifact preview cannot, so it inlines them
         files = full_page(render(src, root, current, sub, out=out, img_files=True)).replace(
@@ -209,7 +271,9 @@ def main():
     # the sitemap lists every page for search engines; robots.txt (written by the deploy workflow) points to it
     (ROOT / "site/sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        + "".join(f"  <url><loc>{url_of(out)}</loc></url>\n" for _, out, *_ in PAGES) + "</urlset>\n")
+        + "".join(f"  <url><loc>{url_of(out)}</loc>" + (f"<lastmod>{last_change(src)}</lastmod>" if last_change(src) else "")
+                  + "</url>\n" for src, out, *_ in PAGES) + "</urlset>\n")
+    (ROOT / "site" / FEED).write_text(feed(posts))
 
 
 if __name__ == "__main__":
