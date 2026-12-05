@@ -14,7 +14,7 @@ working name is the `SITE` constant in `tools/build.py`.
 | Blog index | `src/blog.html` | `blog/index.html` |
 | Hibana paper post | `src/posts/sharar-paper.html` | `blog/hibana/index.html` (the old `blog/sharar-paper/` redirects) |
 | Quantized-LLM repair post | `src/posts/repairing-quantized-llm.html` | `blog/repairing-quantized-llm/index.html` |
-| DraftSelect post | `src/posts/draftselect.html` | `blog/draftselect/index.html` |
+| HiDraft post | `src/posts/hidraft.html` | `blog/hidraft/index.html` |
 
 ```bash
 uv run --no-project --with matplotlib --with numpy python -I tools/export_data.py   # paper post: main results
