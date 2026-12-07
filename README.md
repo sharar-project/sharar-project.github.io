@@ -51,6 +51,18 @@ site root by the build. After changing the logo, re-render them with `tools/make
 `google404a936e966ecd39.html` there is the Google Search Console ownership file: keep it, or the site drops out of
 Search Console.
 
+## Search engines
+
+The build writes `site/sitemap.xml`, with each page's `<lastmod>` taken from git: the last commit that changed its
+source, its images or its data (CI checks out the full history for this). It also writes an Atom feed of the posts,
+`site/blog/feed.xml`. Every page links to the feed, and posts get schema.org `BlogPosting` data with `datePublished`
+and `dateModified`. A post whose date line shows only a month gives its day in `data-published="YYYY-MM-DD"` on
+`<p class="postdate">`.
+
+After each deploy, `tools/indexnow.py` sends the pages whose `<lastmod>` changed to IndexNow (Bing, Yandex, Naver,
+Seznam). Google does not use IndexNow; it reads the sitemap. The key file `src/static/72aa5548f6006c14eb299f1a7e3a6447.txt`
+is public by design: keep it at the site root.
+
 ## Photo credits
 
 `src/assets/` holds cropped photos from Wikimedia Commons, inlined into the home page at build time:
