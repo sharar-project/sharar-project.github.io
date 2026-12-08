@@ -4,8 +4,9 @@
          the other pages carry their own.
   site/  for GitHub Pages: every page is a complete HTML document.
 
-Pages: the umbrella home, the Sharar project (overview and models), the blog index, and posts. The paper post reads
-data/results.json (the paper's main results); the quantized-LLM repair post reads data/wsp-repair.json.
+Pages: the umbrella home, the Sharar project overview, the blog index, and the posts. Nothing lists the posts by hand:
+every src/posts/<slug>.html is a post at blog/<slug>/, and its own header (load_posts) fills the blog index, the side
+menu, the feed, the sitemap and the search index (site/search.json, read by src/partials/search.html).
 
     python3 tools/build.py
 """
@@ -25,13 +26,10 @@ HEAD = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
         '<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}'
         'body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>\n')
-PAGES = [  # (source, output, path back to the site root, current nav item, unused)
-    ("index.html", "index.html", "", "", ""),
-    ("sharar.html", "projects/sharar/index.html", "../../", "overview", ""),
-    ("blog.html", "blog/index.html", "../", "blog", ""),
-    ("posts/sharar-paper.html", "blog/hibana/index.html", "../../", "blog", ""),
-    ("posts/repairing-quantized-llm.html", "blog/repairing-quantized-llm/index.html", "../../", "blog", ""),
-    ("posts/hidraft.html", "blog/hidraft/index.html", "../../", "blog", ""),
+PAGES = [  # (source, output, path back to the site root, current nav item, name in search results); the posts are added below
+    ("index.html", "index.html", "", "", "Home"),
+    ("sharar.html", "projects/sharar/index.html", "../../", "overview", "Sharar overview"),
+    ("blog.html", "blog/index.html", "../", "blog", "Blog"),
 ]
 LOGO = ('<svg class="logo" width="24" height="24" viewBox="0 0 100 100" aria-hidden="true"><defs>'
         '<linearGradient id="{id}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#a31f34" stop-opacity="0.1"/>'
@@ -44,9 +42,7 @@ FAVICON = ('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,'
            "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 10 L60 36.2 L88 37.6 L66.2 55.3 "
            "L73.5 82.4 L50 67 L26.5 82.4 L33.8 55.3 L12 37.6 L40 36.2 Z' fill='%23a31f34' stroke='%23a31f34' "
            "stroke-width='10' stroke-linejoin='round'/%3E%3C/svg%3E\">")
-SIDE_CUR = {"index.html": "home", "sharar.html": "overview", "blog.html": "blog",
-            "posts/sharar-paper.html": "paper", "posts/repairing-quantized-llm.html": "repair",
-            "posts/hidraft.html": "hidraft"}
+SIDE_POSTS = 6  # the side menu lists this many of the newest posts; "All posts" has the rest
 FAVICON_FILES = ('<link rel="icon" type="image/png" sizes="32x32" href="{root}favicon-32.png?v=2">\n'
                  '<link rel="icon" href="{root}favicon.ico?v=2" sizes="any">\n'
                  '<link rel="icon" type="image/svg+xml" href="{root}favicon.svg?v=2">\n'
@@ -55,8 +51,7 @@ MIME = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png"}  # {{IMG:...}} data URIs
 MONTHS = "January February March April May June July August September October November December".split()
 FEED = "blog/feed.xml"  # Atom feed of the posts, for feed readers and search engines
 CHANGED = {}  # source -> date of its last commit (last_change)
-MOVED = {"blog/sharar-paper/index.html": "blog/hibana/", "blog/draftselect/index.html": "blog/hidraft/"}  # old address -> new one; GitHub Pages serves a redirect page
-RESULTS = json.loads((ROOT / "data/results.json").read_text())
+CARD_KEEPS = 6  # a post card names every author up to this many, else the first two "et al."
 
 
 def slug(t):
@@ -111,6 +106,7 @@ def last_change(src):
         paths = [SRC / src] + [SRC / "assets" / n for n in re.findall(r"\{\{IMG:([\w.-]+)\}\}", text)]
         paths += [ROOT / "data" / n for n in re.findall(r"/\*__DATA:([\w.-]+)__\*/", text)]
         paths += [ROOT / "data/results.json"] if "/*__RESULTS__*/" in text else []
+        paths += [p for p in [(SRC / src).with_suffix(".card.svg")] if p.exists()]
         git = lambda *a: subprocess.run(["git", *a], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
         try:
             CHANGED[src] = git("log", "-1", "--format=%cI", "--", *map(str, paths)) or None \
@@ -120,15 +116,53 @@ def last_change(src):
     return CHANGED[src]
 
 
-def post_info(page, out, src):
-    """A post's header as data: title, description, authors, publication date (the date line, or its data-published
-    attribute when the line shows only a month) and last change."""
-    d = re.search(r'class="postdate"(?: data-published="([\d-]+)")?>[^<]*?(' + "|".join(MONTHS) + r')(?: (\d+),)? (\d{4})', page)
-    date = d and (d.group(1) or f"{d.group(4)}-{MONTHS.index(d.group(2)) + 1:02d}" + (f"-{int(d.group(3)):02d}" if d.group(3) else ""))
-    return {"title": text_of(re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)) or text_of(re.search(r"<title>(.*?)</title>", page, re.S)),
-            "desc": html.unescape(re.search(r'<meta name="description" content="([^"]*)"', page).group(1)),
-            "authors": [n.strip() for n in text_of(re.search(r'<p class="authors">(.*?)</p>', page, re.S)).split(",") if n.strip()],
-            "published": date, "modified": last_change(src), "url": url_of(out)}
+def load_posts():
+    """The posts, newest first. Every src/posts/<slug>.html is one, served at blog/<slug>/. Its header is its record:
+    <h1>, <meta name="description">, <p class="authors"> and <p class="postdate"> (the date line; data-published gives
+    the day when the line shows only a month). The listings also read these optional tags from its head:
+
+      <meta name="post:topic" content="Quantization">        the card's red label
+      <meta name="post:short" content="...">                 its name in menus and search (default: the title up to ":")
+      <meta name="post:summary" content="...">               the card's text (default: the description)
+      <meta name="post:byline" content="Emara, Chang">       the card's authors (default: their last names)
+      <meta name="post:moved-from" content="old-slug, ...">  earlier addresses, which redirect here
+
+    and the card's picture from src/posts/<slug>.card.svg, if there is one."""
+    posts = []
+    for path in (SRC / "posts").glob("*.html"):
+        page, slug = path.read_text(), path.stem
+        tag = lambda name, default="": (re.search(rf'<meta name="post:{name}" content="([^"]*)"', page) or [0, default])[1]
+        d = re.search(r'class="postdate"(?: data-published="([\d-]+)")?>[^<]*?(' + "|".join(MONTHS) + r')(?: (\d+),)? (\d{4})', page)
+        date = d and (d.group(1) or f"{d.group(4)}-{MONTHS.index(d.group(2)) + 1:02d}" + (f"-{int(d.group(3)):02d}" if d.group(3) else ""))
+        title = text_of(re.search(r"<h1[^>]*>(.*?)</h1>", page, re.S)) or text_of(re.search(r"<title>(.*?)</title>", page, re.S))
+        desc = re.search(r'<meta name="description" content="([^"]*)"', page).group(1)
+        authors = [n.strip() for n in text_of(re.search(r'<p class="authors">(.*?)</p>', page, re.S)).split(",") if n.strip()]
+        last = [n.split()[-1] for n in authors]
+        card = path.with_suffix(".card.svg")
+        posts.append({
+            "slug": slug, "src": f"posts/{path.name}", "out": f"blog/{slug}/index.html", "url": url_of(f"blog/{slug}/index.html"),
+            "title": title, "desc": html.unescape(desc), "authors": authors, "published": date,
+            "shown": d and f"{d.group(2)} {int(d.group(3))}, {d.group(4)}" if d and d.group(3) else d and f"{d.group(2)} {d.group(4)}",
+            "topic": tag("topic"), "short": tag("short", title.split(":")[0]), "summary": tag("summary", desc),
+            "byline": tag("byline", ", ".join(last if len(last) <= CARD_KEEPS else last[:2] + ["et al."])),
+            "card": card.read_text().strip() if card.exists() else "",
+            "moved": [s.strip() for s in tag("moved-from").split(",") if s.strip()]})
+    return sorted(posts, key=lambda p: (p["published"] or "", p["slug"]), reverse=True)
+
+
+def post_card(p):
+    """A post's card for the blog index and the pages that feature it."""
+    fill = {"path": f'blog/{p["slug"]}/', "plain": "" if p["card"] else " plain", "topic": html.escape(p["topic"] or "Blog"),
+            "thumb": f'<div class="thumb" aria-hidden="true">\n{p["card"]}\n  </div>' if p["card"] else "",
+            "title": html.escape(p["title"], quote=False), "byline": " · ".join(filter(None, [p["shown"], html.escape(p["byline"])])),
+            "summary": p["summary"]}
+    return re.sub(r"\{\{POST_(\w+)\}\}", lambda m: fill[m.group(1)], PARTS["post-card.html"]).strip()
+
+
+POSTS = load_posts()
+BY_SRC = {p["src"]: p for p in POSTS}
+PAGES += [(p["src"], p["out"], "../../", "blog", p["short"]) for p in POSTS]
+MOVED = {f"blog/{old}/index.html": f'blog/{p["slug"]}/' for p in POSTS for old in p["moved"]}  # old address -> new one; GitHub Pages serves a redirect page
 
 
 def is_post(out):
@@ -152,15 +186,15 @@ def search_meta(page, out, image, src):
     if image:
         tags.append(f'<meta property="og:image" content="{BASE}assets/{image}">')
     if is_post(out):
-        info = post_info(page, out, src)
+        info = BY_SRC[src]
         h1, authors, date = info["title"], info["authors"], info["published"]
         data = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": h1, "description": desc,
                 "url": url_of(out), "author": [{"@type": "Person", "name": n} for n in authors],
                 "publisher": {"@type": "Organization", "name": SITE, "url": BASE}}
         if date:
             data["datePublished"] = date
-        if info["modified"]:
-            data["dateModified"] = info["modified"]
+        if last_change(src):
+            data["dateModified"] = last_change(src)
         if image:
             data["image"] = f"{BASE}assets/{image}"
         tags.append('<script type="application/ld+json">' + json.dumps(data).replace("</", "<\\/") + "</script>")
@@ -171,26 +205,32 @@ def search_meta(page, out, image, src):
     return "\n".join(tags)
 
 
-def render(src, root, current, sub, text=None, out=None, img_files=False):
+def render(src, root, current, sub, text=None, out=None, hosted=False):
     """One page, ready to serve. `text` replaces the source file's contents (tools/edit.py renders unsaved markup).
-    With `out` (the page's output path) the head gets the search and share tags; with `img_files` the images are links
-    to assets/ (GitHub Pages) instead of data URIs (the artifact preview loads nothing from other hosts)."""
+    With `out` (the page's output path) the head gets the search and share tags. `hosted` is the copy for GitHub Pages:
+    its images are files in assets/ and its links name folders (blog/hidraft/). The artifact preview has no server to
+    resolve a folder and loads nothing from other hosts, so there links name index.html and images are data URIs."""
     page = (SRC / src).read_text() if text is None else text
+    page = re.sub(r'<meta name="post:[\w-]+" content="[^"]*">\n?', "", page)  # read by load_posts, not part of the page
     nav = PARTS["nav.html"]
-    side = PARTS["sidebar.html"]
+    side = PARTS["sidebar.html"].replace("<!--__SIDE_POSTS__-->", "\n".join(
+        f'  <a class="side-link" href="{{{{ROOT}}}}blog/{p["slug"]}/">{html.escape(p["short"])}</a>' for p in POSTS[:SIDE_POSTS]))
     if src.startswith("posts/"):  # a post's side menu lists its own chapters; the site menu's drawer script is reused
         page, toc = post_toc(page)
         side = PARTS["post-toc.html"].replace("<!--__TOC__-->", toc) + side[side.index("</aside>") + len("</aside>"):]
-    for item in ("home", "overview", "paper", "blog", "repair", "hidraft"):
-        side = side.replace(f" {{{{SIDE_{item}}}}}", ' aria-current="page"' if item == SIDE_CUR.get(src) else "")
+    else:  # the site menu marks the page being read: the first entry that links to it
+        here = 'href="{{ROOT}}%s"' % {s: o for s, o, *_ in PAGES}[src].removesuffix("index.html")
+        side = side.replace(here, here + ' aria-current="page"', 1)
+    side += PARTS["search.html"]
     page = (page.replace("/*__SITE_CSS__*/", PARTS["site.css"])
-                .replace("/*__SIDE_CSS__*/", PARTS["side.css"])
+                .replace("/*__SIDE_CSS__*/", PARTS["side.css"] + PARTS["search.css"])
                 .replace("<!--__NAV__-->", nav)
                 .replace("<!--__SITE_LINKS__-->", site_links(current))
                 .replace("<!--__SIDEBAR__-->", side)
                 .replace("<!--__FOOTER__-->", PARTS["footer.html"])
-                .replace("<!--__POST_CARD__-->", PARTS["post-card.html"])
+                .replace("<!--__POSTS__-->", "\n".join(map(post_card, POSTS)))  # every post, newest first
                 .replace("/*__RESULTS__*/", (ROOT / "data/results.json").read_text().replace("</", "<\\/")))
+    page = re.sub(r"<!--__POST:([\w-]+)__-->", lambda m: post_card(BY_SRC[f"posts/{m.group(1)}.html"]), page)  # one post's card
     # any other data file: /*__DATA:name.json__*/ inlines data/name.json
     page = re.sub(r"/\*__DATA:([\w.-]+)__\*/", lambda m: (ROOT / "data" / m.group(1)).read_text().strip().replace("</", "<\\/"), page)
     # the logo (canvas board "14 · Shooting star"); each use gets its own gradient id
@@ -201,7 +241,10 @@ def render(src, root, current, sub, text=None, out=None, img_files=False):
         page = page.replace(named.group(0), "") if named else page
         page = page.replace("</title>", "</title>\n" + search_meta(page, out, first and first.group(1), src), 1)
     page = page.replace("<title>", "<!--FAVICON-->\n<title>", 1)
-    page = re.sub(r"\{\{IMG:([\w.-]+)\}\}", lambda m: f"{root}assets/{m.group(1)}" if img_files else
+    # a link to a page of the site is written as its folder: href="{{ROOT}}blog/hidraft/#results"
+    page = re.sub(r'href="\{\{ROOT\}\}((?:[\w.-]+/)*)(#[^"]*)?"', lambda m: 'href="%s%s"' % (
+        (root + m.group(1) or "./") if hosted else f"{root}{m.group(1)}index.html", m.group(2) or ""), page)
+    page = re.sub(r"\{\{IMG:([\w.-]+)\}\}", lambda m: f"{root}assets/{m.group(1)}" if hosted else
                   f"data:image/{MIME[Path(m.group(1)).suffix]};base64,"
                   + base64.b64encode((SRC / "assets" / m.group(1)).read_bytes()).decode(), page)
     return page.replace("{{ROOT}}", root).replace("{{SITE}}", SITE)
@@ -214,6 +257,29 @@ def full_page(page):
     return HEAD + page[:cut] + "\n</head>\n<body>\n" + page[cut:] + "\n</body>\n</html>\n"
 
 
+def search_rows(page, out, name):
+    """A page's rows of the search index: one for the page (its description and whatever comes before its first
+    section) and one per <section id>, so a result opens the page at that section. {u: address from the site root,
+    p: page name, h: section heading, x: text}."""
+    def text(part):
+        part = re.sub(r"<sup\b.*?</sup>|</?(?:a|b|i|em|strong|code|sub|mark|u)\b[^>]*>", "", part, flags=re.S)
+        return re.sub(r" ([,.;:)])", r"\1", " ".join(html.unescape(re.sub(r"<[^>]+>", " ", part)).split()))
+    desc = html.unescape(re.search(r'<meta name="description" content="([^"]*)"', page).group(1))
+    body = page[page.index("</head>"):]
+    # not the words of this page: code and styles, figure labels, menus, buttons, the search box, cards that link to other posts
+    body = re.sub(r'<(script|style|svg|nav|aside|footer|dialog|button)\b.*?</\1>|<a class="post-card.*?</a>|<h1\b.*?</h1>', " ", body, flags=re.S)
+    here = out.removesuffix("index.html")
+    marks = list(re.finditer(r'<section\b[^>]*\bid="([\w-]+)"[^>]*>', body))
+    lead = text(body[:marks[0].start() if marks else None])
+    rows = [{"u": here, "p": name, "h": "", "x": lead if desc in lead else f"{desc} {lead}".strip()}]
+    for m in marks:
+        part = body[m.end():body.find("</section>", m.end())]
+        h2 = re.search(r"<h2[^>]*>(.*?)</h2>", part, re.S)
+        rows.append({"u": f"{here}#{m.group(1)}", "p": name, "h": text(h2.group(1)) if h2 else "",
+                     "x": text(part.replace(h2.group(0), "", 1) if h2 else part)})
+    return [r for r in rows if r["x"]]
+
+
 def feed(posts):
     """The blog's Atom feed, newest post first."""
     x = lambda t: html.escape(t, quote=False)
@@ -222,14 +288,14 @@ def feed(posts):
     entries = []
     for p in posts:
         published = stamp(p["published"]) if p["published"] else None
-        updated = p["modified"] or published or "1970-01-01T00:00:00Z"
+        updated = last_change(p["src"]) or published or "1970-01-01T00:00:00Z"
         entries.append("  <entry>\n"
             f'    <title>{x(p["title"])}</title>\n    <link href="{p["url"]}"/>\n    <id>{p["url"]}</id>\n'
             + (f"    <published>{published}</published>\n" if published else "")
             + f"    <updated>{updated}</updated>\n"
             + "".join(f"    <author><name>{x(n)}</name></author>\n" for n in p["authors"])
             + f'    <summary>{x(p["desc"])}</summary>\n  </entry>\n')
-    updated = max((p["modified"] or stamp(p["published"] or "1970")) for p in posts)
+    updated = max((last_change(p["src"]) or stamp(p["published"] or "1970")) for p in posts)
     return ('<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n'
             f"  <title>{SITE} blog</title>\n  <link href=\"{BASE}blog/\"/>\n  <link rel=\"self\" href=\"{BASE}{FEED}\"/>\n"
             f"  <id>{BASE}blog/</id>\n  <updated>{updated}</updated>\n  <author><name>{SITE}</name></author>\n"
@@ -237,15 +303,14 @@ def feed(posts):
 
 
 def main():
-    posts = []
+    rows = []
     for src, out, root, current, sub in PAGES:
         page = render(src, root, current, sub, out=out)
-        if is_post(out):
-            posts.append(post_info(page, out, src))
         assert "{{" not in page and "<!--__" not in page, f"unfilled placeholder in {src}"
         # GitHub Pages serves the icon and image files; the artifact preview cannot, so it inlines them
-        files = full_page(render(src, root, current, sub, out=out, img_files=True)).replace(
+        files = full_page(render(src, root, current, sub, out=out, hosted=True)).replace(
             "<!--FAVICON-->", FAVICON_FILES.format(root=root))
+        rows += search_rows(files, out, sub)
         inline = lambda t: t.replace("<!--FAVICON-->", FAVICON)
         for base, text in (("dist", inline(page if out == "index.html" else full_page(page))), ("site", files)):
             p = ROOT / base / out
@@ -273,7 +338,11 @@ def main():
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + "".join(f"  <url><loc>{url_of(out)}</loc>" + (f"<lastmod>{last_change(src)}</lastmod>" if last_change(src) else "")
                   + "</url>\n" for src, out, *_ in PAGES) + "</urlset>\n")
-    (ROOT / "site" / FEED).write_text(feed(posts))
+    (ROOT / "site" / FEED).write_text(feed(POSTS))
+    # the search box on every page reads this; the artifact preview's copy names index.html, as its links do
+    (ROOT / "site/search.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
+    (ROOT / "dist/search.json").write_text(json.dumps(
+        [{**r, "u": re.sub(r"(?=#|$)", "index.html", r["u"], count=1)} for r in rows], ensure_ascii=False, separators=(",", ":")))
 
 
 if __name__ == "__main__":

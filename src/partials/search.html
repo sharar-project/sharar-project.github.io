@@ -1,0 +1,98 @@
+<dialog class="search" id="search" aria-label="Search the site">
+  <div class="search-bar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <input id="search-input" type="text" inputmode="search" enterkeyhint="search" placeholder="Search posts and pages" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="search-list" aria-label="Search posts and pages">
+    <button type="button" id="search-close" aria-label="Close search">esc</button>
+  </div>
+  <ul class="search-list" id="search-list" role="listbox" aria-label="Results"></ul>
+  <p class="search-note" id="search-note" role="status"></p>
+</dialog>
+<script>
+/* Site search. The build writes search.json: one row per page and one per section, {u: address, p: page, h: section
+   heading, x: text}. A row matches when it holds every word typed; words in the page name or the heading count most,
+   then how often the text has them. */
+(() => {
+  const ROOT = "{{ROOT}}", MAX = 12;
+  const dlg = document.getElementById("search"), input = document.getElementById("search-input");
+  const list = document.getElementById("search-list"), note = document.getElementById("search-note");
+  if (!dlg || !dlg.showModal) { document.querySelectorAll("#search-btn").forEach(b => b.hidden = true); return; }
+  let rows = null, sel = 0;
+  const load = () => rows || (rows = fetch(ROOT + "search.json").then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(all => all.map(r => ({ ...r, lp: r.p.toLowerCase(), lh: r.h.toLowerCase(), lx: r.x.toLowerCase() }))));
+  const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const marked = (s, terms) => {  /* the text with each typed word highlighted */
+    const re = new RegExp("(" + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "ig");
+    return s.split(re).map((part, i) => i % 2 ? "<mark>" + esc(part) + "</mark>" : esc(part)).join("");
+  };
+  const excerpt = (r, terms) => {  /* about 170 characters around the first typed word found in the text */
+    const at = Math.min(...terms.map(t => r.lx.indexOf(t)).filter(i => i >= 0));
+    let a = Number.isFinite(at) ? Math.max(0, at - 60) : 0;
+    if (a) a = r.x.indexOf(" ", a) + 1;
+    let b = Math.min(r.x.length, a + 170);
+    if (b < r.x.length) b = r.x.lastIndexOf(" ", b);
+    return (a ? "… " : "") + r.x.slice(a, b) + (b < r.x.length ? " …" : "");
+  };
+  const find = (all, terms) => {
+    const hits = [];
+    for (const r of all) {
+      let score = 0;
+      for (const t of terms) {
+        const inPage = r.lp.includes(t), inHead = r.lh.includes(t), i = r.lx.indexOf(t);
+        if (!inPage && !inHead && i < 0) { score = 0; break; }
+        score += (inPage ? (r.h ? 2 : 12) : 0) + (inHead ? 8 : 0) + Math.min(4, r.lx.split(t).length - 1);
+      }
+      if (score) hits.push([score, r]);
+    }
+    return hits.sort((a, b) => b[0] - a[0]).slice(0, MAX).map(h => h[1]);
+  };
+  const select = i => {
+    const hits = [...list.querySelectorAll(".search-hit")];
+    if (!hits.length) return;
+    sel = (i + hits.length) % hits.length;
+    hits.forEach((a, j) => a.setAttribute("aria-selected", String(j === sel)));
+    hits[sel].scrollIntoView({ block: "nearest" });
+  };
+  let turn = 0;
+  const run = async () => {
+    const q = input.value.trim(), terms = q.toLowerCase().split(/\s+/).filter(Boolean), mine = ++turn;
+    if (!terms.length) { list.innerHTML = ""; note.textContent = ""; return; }
+    let all;
+    try { all = await load(); } catch (e) { rows = null; list.innerHTML = ""; note.textContent = "Search is not available on this copy of the site."; return; }
+    if (mine !== turn) return;
+    const hits = find(all, terms);
+    list.innerHTML = hits.map(r => '<li role="presentation"><a class="search-hit" role="option" href="' + esc(ROOT + r.u) + '">'
+      + '<span class="hit-t">' + marked(r.p, terms) + (r.h ? " <i>›</i> " + marked(r.h, terms) : "") + "</span>"
+      + '<span class="hit-x">' + marked(excerpt(r, terms), terms) + "</span></a></li>").join("");
+    note.textContent = hits.length ? "" : "No results for “" + q + "”.";
+    select(0);
+  };
+  const open = q => {
+    if (dlg.open) return;
+    if (document.body.classList.contains("side-open")) document.getElementById("side-scrim").click();
+    dlg.showModal();
+    if (q != null) input.value = q;
+    input.select();
+    load().catch(() => { rows = null; });
+    run();
+  };
+  document.querySelectorAll("#search-btn").forEach(b => b.addEventListener("click", () => open()));
+  document.getElementById("search-close").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });  /* a click on the dimmed page */
+  list.addEventListener("click", e => { if (e.target.closest(".search-hit")) dlg.close(); });
+  list.addEventListener("mousemove", e => {
+    const a = e.target.closest(".search-hit");
+    if (a && a.getAttribute("aria-selected") !== "true") select([...list.querySelectorAll(".search-hit")].indexOf(a));
+  });
+  input.addEventListener("input", run);
+  input.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); select(sel + (e.key === "ArrowDown" ? 1 : -1)); }
+    else if (e.key === "Enter") { e.preventDefault(); const a = list.querySelectorAll(".search-hit")[sel]; if (a) a.click(); }
+  });
+  document.addEventListener("keydown", e => {
+    const typing = e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
+    if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); open(); }
+  });
+  const asked = new URLSearchParams(location.search).get("q");  /* a link such as blog/?q=drafter opens the search */
+  if (asked) open(asked);
+})();
+</script>

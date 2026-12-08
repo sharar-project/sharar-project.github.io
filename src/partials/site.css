@@ -50,6 +50,7 @@ p { margin: 0; }
 .card { background: var(--surface); border-radius: var(--radius); padding: 26px; }
 .post-card { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: center; text-decoration: none; background: var(--surface); border-radius: var(--radius); padding: 22px; transition: background .2s; }
 .post-card:hover { background: var(--sunk); }
+.post-card.plain { grid-template-columns: minmax(0, 1fr); }  /* a post with no card art */
 .post-card .thumb { background: var(--bg); border-radius: 12px; overflow: hidden; }
 .post-card .thumb svg { display: block; width: 100%; height: auto; }
 .post-card .kicker { font-size: 0.8125rem; font-weight: 600; color: var(--accent); }

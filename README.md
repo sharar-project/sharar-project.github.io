@@ -4,17 +4,15 @@ The Sharar website, served at https://sharar-project.github.io. Every push to `m
 `tools/build.py` and deploys them through GitHub Actions (`.github/workflows/pages.yml`).
 
 An umbrella site for model- and hardware-specific inference projects, with Sharar as the first project. `src/` holds
-the pages, `src/partials/` the shared CSS, navs, footer and post card; `tools/build.py` assembles them. The umbrella's
-working name is the `SITE` constant in `tools/build.py`.
+the pages, `src/partials/` the shared CSS, navs, footer, post card and search box; `tools/build.py` assembles them. The
+umbrella's working name is the `SITE` constant in `tools/build.py`.
 
-| Page | Source | Output |
+| Page | Source | Address |
 |---|---|---|
-| Umbrella home | `src/index.html` | `index.html` |
-| Sharar overview | `src/sharar.html` | `projects/sharar/index.html` |
-| Blog index | `src/blog.html` | `blog/index.html` |
-| Hibana paper post | `src/posts/sharar-paper.html` | `blog/hibana/index.html` (the old `blog/sharar-paper/` redirects) |
-| Quantized-LLM repair post | `src/posts/repairing-quantized-llm.html` | `blog/repairing-quantized-llm/index.html` |
-| HiDraft post | `src/posts/hidraft.html` | `blog/hidraft/index.html` |
+| Umbrella home | `src/index.html` | `/` |
+| Sharar overview | `src/sharar.html` | `/projects/sharar/` |
+| Blog index | `src/blog.html` | `/blog/` |
+| A post | `src/posts/<slug>.html` | `/blog/<slug>/` |
 
 ```bash
 uv run --no-project --with matplotlib --with numpy python -I tools/export_data.py   # paper post: main results
@@ -24,7 +22,7 @@ python3 tools/build.py                                                          
 - `site/` is the GitHub Pages output (the table above); CI builds it, so it is not committed.
 - `dist/` is the same for a claude.ai artifact preview (its main page has no doctype; the host adds one).
 - Preview locally: `python3 tools/build.py && python3 -m http.server -d site 8000`.
-- Edit a page visually: `python3 tools/edit.py` (the repair post; pass another source such as `posts/sharar-paper.html`)
+- Edit a page visually: `python3 tools/edit.py` (the repair post; pass another source such as `posts/hibana.html`)
   and open http://localhost:8001. Click any paragraph, heading, list item or table cell and type; Save (Cmd/Ctrl+S)
   writes only the changed text back into `src/`, formulas stay LaTeX. Figures and scripts are edited in the source.
 - Each open pull request from this repository is built into https://sharar-project.github.io/pr-preview/pr-<number>/
@@ -37,9 +35,45 @@ A post can inline its own data with `/*__DATA:<name>.json__*/` (reads `data/<nam
 `{{IMG:<file>}}` (`src/assets/`, JPEG or PNG). The repair post reads `data/wsp-repair.json` and the 3D surface
 render `src/assets/wsp-input-surface.png`.
 
-To add a post: write `src/posts/<slug>.html`, add it to `PAGES` (and `SIDE_CUR`) in `tools/build.py`, a link to `src/partials/sidebar.html`, and add a card to
-`src/blog.html` (and to the home page's "Latest posts"). On a post the side menu is its "On this page" list (`src/partials/post-toc.html`): `build.py` builds it from
-the post's `<section id>`s and their `<h2>`s, plus the `<h3>`s inside them, which it gives ids. A new project gets `src/<name>.html`, a card on the home page, and its own sub-nav partial.
+## Posts
+
+To add a post, write `src/posts/<slug>.html`. That is the only step: the build finds every file in `src/posts/`, serves
+it at `/blog/<slug>/`, and fills the blog index, the side menu, the feed, the sitemap and the search index from the
+post's own header. Posts are ordered by date, newest first.
+
+The build reads the post's `<h1>`, `<meta name="description">`, `<p class="authors">` and `<p class="postdate">`. A
+post can also say how the listings show it, with these optional tags in its head:
+
+| Tag | Used for | Default |
+|---|---|---|
+| `<meta name="post:topic" content="Quantization">` | the red label on its card | `Blog` |
+| `<meta name="post:short" content="...">` | its name in the side menu and in search results | the title up to `:` |
+| `<meta name="post:summary" content="...">` | the text on its card | the description |
+| `<meta name="post:byline" content="Emara, Chang">` | the authors on its card | their last names (the first two and "et al." past six) |
+| `<meta name="post:moved-from" content="old-slug">` | earlier addresses of the post, which redirect to it | none |
+
+The picture on the card is `src/posts/<slug>.card.svg` (480 by 270); without it the card is text only. To rename a
+post, rename the file and name the old slug in `post:moved-from`. `<!--__POSTS__-->` in a page becomes every post's
+card (the blog index), and `<!--__POST:<slug>__-->` one post's card (the overview's "From the blog").
+
+On a post the side menu is its "On this page" list (`src/partials/post-toc.html`): `build.py` builds it from the
+post's `<section id>`s and their `<h2>`s, plus the `<h3>`s inside them, which it gives ids. A new project gets
+`src/<name>.html`, an entry in `PAGES` in `tools/build.py`, and a card on the home page.
+
+## Links
+
+A link to a page of the site names its folder and never `index.html`: `href="{{ROOT}}blog/hidraft/#results"`, or
+`href="{{ROOT}}"` for the home page. GitHub Pages serves the folder, so the address bar shows
+`sharar-project.github.io/blog/hidraft/` (and `/blog/hidraft` redirects there). The artifact preview in `dist/` has
+no server to resolve a folder, so the build writes `index.html` into its links.
+
+## Site search
+
+The Search button in the top bar (or `/`, or Cmd/Ctrl+K) opens a search over every page. The build writes
+`site/search.json`, one row per page and one per `<section id>`, so a result opens the page at the section that
+matched. `src/partials/search.html` holds the box and its script, with no library; it loads the index the first time
+the box opens. A row matches when it has every word typed. `?q=<words>` on any address opens the search with those
+words. Text inside figures (`<svg>`), scripts and menus is not indexed.
 
 Data for the paper post comes from the paper figure builders in `~/.local/share/sharar` (bench-figures-rerun-1027,
 bench-figures-flare-1102); the hill-climb steps and accuracy table follow the paper on `main`.

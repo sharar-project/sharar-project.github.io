@@ -1,7 +1,7 @@
 """Edit a page's text in the browser, on the page as it looks on the site.
 
     python3 tools/edit.py                                   # the quantized-LLM repair post
-    python3 tools/edit.py posts/sharar-paper.html           # any page in PAGES, by its path under src/
+    python3 tools/edit.py posts/hibana.html                 # any page of the site, by its path under src/
 
 Then open http://localhost:8001. Click any paragraph, heading, list item, table cell or caption and type. Save (or
 Cmd/Ctrl+S) writes the changes into the page's source under src/. Only the text you changed is rewritten; the rest of
@@ -225,7 +225,7 @@ def main():
     src = sys.argv[1] if len(sys.argv) > 1 else "posts/repairing-quantized-llm.html"
     page = next((p for p in build.PAGES if p[0] == src), None)
     if not page:
-        sys.exit(f"{src} is not in PAGES in tools/build.py; pages: " + ", ".join(p[0] for p in build.PAGES))
+        sys.exit(f"{src} is not a page of the site; pages: " + ", ".join(p[0] for p in build.PAGES))
     path, url = build.SRC / src, "/" + page[1].removesuffix("index.html")
     quiet_build = lambda: contextlib.redirect_stdout(io.StringIO())
     with quiet_build():
