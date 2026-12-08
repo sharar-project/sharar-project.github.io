@@ -2,6 +2,10 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="share-image" content="hibana-share.png">
 <meta name="description" content="On a unified-memory device, the model and every agent&#x27;s history share one memory. Hibana co-designs the model, its memory, and its decoding so many agents run fast on a single DGX Spark.">
+<meta name="post:topic" content="Paper">
+<meta name="post:short" content="The Hibana paper">
+<meta name="post:summary" content="Model surgery, an SSD session cache, and adaptive speculation, co-designed for one DGX Spark. Interactive illustrations of each idea, and results on four models.">
+<meta name="post:moved-from" content="sharar-paper">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=Noto+Sans+Math&display=swap">
 <style>
 /* Layout: one 1040px column on plain white; figures sit in soft gray panels, Apple-product-page style; prose ~60ch. */
@@ -224,7 +228,7 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 <nav class="nav" aria-label="Site">
   <div class="nav-inner">
     <button class="side-btn" id="side-btn" type="button" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    <div class="crumbs"><a class="wordmark" style="color:var(--ink);display:inline-flex;align-items:center;gap:7px;font-style:italic;font-weight:800" href="{{ROOT}}index.html">{{LOGO:post}}<span>{{SITE}}</span></a><span class="sep">/</span><a href="{{ROOT}}blog/index.html">Blog</a></div>
+    <div class="crumbs"><a class="wordmark" style="color:var(--ink);display:inline-flex;align-items:center;gap:7px;font-style:italic;font-weight:800" href="{{ROOT}}">{{LOGO:post}}<span>{{SITE}}</span></a><span class="sep">/</span><a href="{{ROOT}}blog/">Blog</a></div>
     <!--__SITE_LINKS__-->
   </div>
 </nav>

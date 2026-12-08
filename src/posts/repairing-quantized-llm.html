@@ -2,6 +2,9 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="share-image" content="wsp-repair-share.png">
 <meta name="description" content="An LLM agent repairs a poorly calibrated 3-bit GPTQ checkpoint of Nemotron-3.5-Lightning-30B-A3B by editing 0.0008% of its weights, with no gradient updates.">
+<meta name="post:topic" content="Quantization">
+<meta name="post:short" content="Repairing a quantized LLM">
+<meta name="post:summary" content="We gave an LLM agent a poorly calibrated 3-bit checkpoint and NVIDIA's NVFP4 release as a reference. The agent edited 0.0008% of the weights without gradient updates, and LiveCodeBench v6 rose from 30.0% to 47.8%.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap">
 <style>
 /* Same document layout as the Sharar paper post: one 1000px column on white, figures in soft gray panels, prose ~70ch. */
@@ -172,7 +175,7 @@ footer a:hover { color: var(--accent); }
 <nav class="nav" aria-label="Site">
   <div class="nav-inner">
     <button class="side-btn" id="side-btn" type="button" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    <div class="crumbs"><a class="wordmark" style="color:var(--ink);display:inline-flex;align-items:center;gap:7px;font-style:italic;font-weight:800" href="{{ROOT}}index.html">{{LOGO:post}}<span>{{SITE}}</span></a><span class="sep">/</span><a href="{{ROOT}}blog/index.html">Blog</a></div>
+    <div class="crumbs"><a class="wordmark" style="color:var(--ink);display:inline-flex;align-items:center;gap:7px;font-style:italic;font-weight:800" href="{{ROOT}}">{{LOGO:post}}<span>{{SITE}}</span></a><span class="sep">/</span><a href="{{ROOT}}blog/">Blog</a></div>
     <!--__SITE_LINKS__-->
   </div>
 </nav>

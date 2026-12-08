@@ -62,7 +62,7 @@ table.models code { font-family: var(--f-mono); font-size: 0.875rem; background:
     <p class="lede">Sharar is an inference engine for the NVIDIA DGX Spark. It runs Qwen and Nemotron models of up to 125B parameters for many agents at once, behind OpenAI- and Anthropic-compatible APIs.</p>
     <div class="cta">
       <a class="btn" href="#start">Get started</a>
-      <a class="btn ghost" href="{{ROOT}}blog/hibana/index.html">Read the paper</a>
+      <a class="btn ghost" href="{{ROOT}}blog/hibana/">Read the paper</a>
     </div>
     <p class="hw">One GB10 · 128 GB unified memory · 262K context · Apache 2.0</p>
   </header>
@@ -80,19 +80,19 @@ table.models code { font-family: var(--f-mono); font-size: 0.875rem; background:
       <p>On a DGX Spark, the model and every agent's history share one memory. Sharar is designed around that.</p>
     </header>
     <div class="ideas">
-      <a class="idea" href="{{ROOT}}blog/hibana/index.html#surgery">
+      <a class="idea" href="{{ROOT}}blog/hibana/#surgery">
         <span class="gain">Fewer bytes per token</span>
         <h3>Model surgery</h3>
         <p>3-bit weights, INT8 recurrent state, and a 2-bit draft head.</p>
         <span class="go">How it works →</span>
       </a>
-      <a class="idea" href="{{ROOT}}blog/hibana/index.html#memory">
+      <a class="idea" href="{{ROOT}}blog/hibana/#memory">
         <span class="gain">No recomputation between turns</span>
         <h3>SSD session cache</h3>
         <p>Every agent's state survives across turns, on the SSD when GPU memory is full.</p>
         <span class="go">How it works →</span>
       </a>
-      <a class="idea" href="{{ROOT}}blog/hibana/index.html#speculation">
+      <a class="idea" href="{{ROOT}}blog/hibana/#speculation">
         <span class="gain">More tokens per weight read</span>
         <h3>Adaptive speculation</h3>
         <p>Shared experts across drafted tokens, and draft lengths that follow acceptance.</p>
@@ -155,7 +155,7 @@ uv run hibana launch claude</pre>
     <header>
       <h2>From the blog</h2>
     </header>
-    <!--__POST_CARD__-->
+    <!--__POST:hibana__-->
   </section>
 </main>
 
