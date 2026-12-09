@@ -73,7 +73,6 @@ sup a { text-decoration: none; color: var(--accent); font-size: 0.8em; font-vari
 .plate { background: var(--bg); border-radius: 12px; overflow: hidden; }
 .plate img { display: block; width: 100%; height: auto; }
 .plate.pad { padding: 22px 24px; }  /* the paper's figures are cropped to their ink */
-.plate.narrow img { width: min(100%, 560px); margin-inline: auto; }  /* a single-column figure keeps the wide ones' type size */
 .figcap { font-size: 0.9375rem; color: var(--ink-2); line-height: 1.5; margin-top: -4px; }
 .figcap b { color: var(--ink); font-weight: 600; }
 .chip { font: 500 0.78rem/1 var(--f-body); padding: 7px 12px; border-radius: 999px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
@@ -154,29 +153,35 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .vf-pass { height: 4px; max-width: 320px; margin-bottom: 6px; border-radius: 2px; background: var(--surface); overflow: hidden; }
 .vf-pass u { display: block; width: 0; height: 100%; background: #7c88a6; }
 .vf-result { min-height: 1.5em; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
-/* Figure 3. The top lane is a clock: the target's layers, then the draft; the scan and the fetch sit under whatever runs beside them */
-.tk-ticks { position: relative; height: 18px; font-size: 0.75rem; color: var(--ink-3); white-space: nowrap; }
-.tk-ticks span { position: absolute; top: 0; transition: color .3s; }
-.tk-ticks span.on { color: #2a7f7b; font-weight: 600; }
-.tk { position: relative; height: 58px; }
-.tk-layers { position: absolute; left: 0; top: 0; height: 28px; display: flex; gap: 2px; }
-.tk-layers i { position: relative; flex: 1 1 0; min-width: 0; border-radius: 5px; background: #e6e8ef; overflow: hidden; }
+/* Figure 3. Each schedule lane is a clock: the target's layers, then the next draft; the scan and the fetch are drawn where they happen */
+.tk { position: relative; height: 26px; }
+.tk.two { height: 50px; }
+.tk-layers { position: absolute; left: 0; top: 0; height: 26px; display: flex; }
+.tk-layers i { position: relative; flex: 1 1 0; min-width: 0; background: #e6e8ef; overflow: hidden; }
+.tk-layers i + i::after { content: ""; position: absolute; z-index: 1; inset: 0 auto 0 0; width: 1px; background: rgb(255 255 255 / 40%); }  /* a faint line between layers, so the lane's label stays readable */
+.tk-layers i:first-child { border-radius: 5px 0 0 5px; }
+.tk-layers i:last-child { border-radius: 0 5px 5px 0; }
 .tk-layers u { position: absolute; inset: 0 auto 0 0; width: 0; background: #7c88a6; }
 .tk-layers i.score u { background: #2a7f7b; }
-.tk-chip { position: absolute; top: 0; height: 28px; box-sizing: border-box; border-radius: 5px; overflow: hidden; white-space: nowrap; text-align: center; font: 500 0.75rem/28px var(--f-body); color: #ffffff; clip-path: inset(0 100% 0 0); }
-.tk-chip.scan { top: 32px; height: 24px; line-height: 24px; background: #3f9e9a; }
-.tk-chip.fetch { top: 32px; height: 24px; line-height: 24px; background: #f2a23a; color: var(--ink); }
+.tk-layers i.rest { background: #f0f1f5; }
+.tk-layers i.rest u { background: #c3c9d8; }
+.tk-name { position: absolute; top: 0; height: 26px; overflow: hidden; white-space: nowrap; text-align: center; font: 500 0.75rem/26px var(--f-body); color: var(--ink-2); pointer-events: none; }
+.tk-name.w { color: #ffffff; clip-path: inset(0 100% 0 0); }
+.tk-chip { position: absolute; top: 0; height: 26px; box-sizing: border-box; border-left: 2px solid var(--bg); border-radius: 5px; overflow: hidden; white-space: nowrap; text-align: center; font: 500 0.75rem/26px var(--f-body); color: #ffffff; clip-path: inset(0 100% 0 0); }
+.tk-chip.scan { background: #3f9e9a; }
+.tk-chip.fetch { background: #f2a23a; color: var(--ink); }
 .tk-chip.draft { background: #2c4a8c; }
-.tk-chip.wait { border: 1.5px dashed var(--ink-3); line-height: 25px; color: var(--ink-2); }
+.tk-chip.sub { top: 29px; height: 21px; line-height: 21px; }
+.tk-chip.gain { border: 1.5px dashed var(--ink-3); line-height: 23px; font-style: italic; color: var(--ink-2); }
 .tk-beam { position: absolute; z-index: 1; width: 2px; margin-left: -1px; border-radius: 1px; background: #2a7f7b; opacity: 0; transition: opacity .3s; pointer-events: none; }
 .tk-beam::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 8px; height: 8px; margin-left: -4px; box-sizing: border-box; border-right: 2px solid #2a7f7b; border-bottom: 2px solid #2a7f7b; transform: rotate(45deg); }
 .tk-beam.on { opacity: 1; }
-.tk-head { position: absolute; top: -3px; bottom: 3px; left: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); opacity: 0.5; }
+.tk-head { position: absolute; top: -3px; bottom: -3px; left: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); opacity: 0.45; }
 .st-track > i.tok { flex: 0.55 1 0; background: none; box-shadow: inset 0 0 0 1.5px var(--rule); transition: background-color .25s; }
 .st-track > i.tok.check { box-shadow: inset 0 0 0 1.5px #2c4a8c; }
 .st-track > i.tok.on { background: #2c4a8c; box-shadow: none; }
 .st-track > i.slot.out { opacity: 0.25; }
-.demo-top .seg { flex: 1; }
+.demo-top .seg, .demo-top .demo-cap { flex: 1; }
 /* bar explorers: a row per method, values at the bar ends, a choice above */
 .segs { display: grid; gap: 8px; }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8125rem; color: var(--ink-2); }
@@ -203,6 +208,8 @@ details.fold summary:hover { color: var(--ink); }
   .stats, .pair { grid-template-columns: minmax(0, 1fr); }
   .demo-top { flex-wrap: wrap; }
   .tk-beam { display: none; }  /* the row labels sit between the lanes and the bars here */
+  .tk-chip, .tk-name { font-size: 0.625rem; letter-spacing: -0.02em; }
+  .tk-chip { border-left-width: 1px; }
   .stage { padding: 14px; }
   .st-row, .bx-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .st-lab { text-align: left; }
@@ -284,48 +291,34 @@ table.acc th[colspan] { text-align: center; }
     <p>The drafter does not need more context, only the right part of it. The target already knows which part: it attends over the whole context every time it verifies. HiDraft keeps the drafter's 2,048-token budget and changes what fills it.</p>
     <div class="card demo" id="demo-step">
       <div class="demo-top">
-        <div class="seg" role="group" aria-label="Scoring layer"><span>Score at the</span><button type="button" data-mode="mid" aria-pressed="true">middle layer</button><button type="button" data-mode="last" aria-pressed="false">last layer</button></div>
+        <p class="demo-cap" id="st-cap" aria-live="polite">The target verifies the last draft, layer by layer.</p>
         <button class="chip" type="button" id="st-play">Pause</button>
       </div>
-      <p class="demo-cap" id="st-cap" aria-live="polite">The target verifies the last draft, layer by layer.</p>
       <div class="stage" id="st-stage">
         <i class="tk-beam"></i>
-        <div class="st-row"><p class="st-lab"><b>One decoding step</b>time runs left to right</p>
-          <div>
-            <div class="tk-ticks"><span data-tick="first">first layer</span><span data-tick="mid">middle layer</span><span data-tick="last">last layer</span></div>
-            <div class="tk" id="st-tk">
-              <div class="tk-layers"></div>
-              <span class="tk-chip wait">drafter waits</span>
-              <span class="tk-chip draft">draft</span>
-              <span class="tk-chip scan">scan</span>
-              <span class="tk-chip fetch">fetch</span>
-              <i class="tk-head"></i>
-            </div>
-          </div></div>
-        <div class="st-row"><p class="st-lab"><b>Target attention</b><span id="st-where">at the middle layer</span></p><div class="st-track st-bars" data-t="bars"></div></div>
+        <div class="st-row"><p class="st-lab"><b>(a) Sequential</b>select, then fetch from host DRAM</p><div class="tk" data-lane="a"></div></div>
+        <div class="st-row"><p class="st-lab"><b>(b) No offload</b>all drafter KV on the GPU</p><div class="tk" data-lane="b"></div></div>
+        <div class="st-row"><p class="st-lab"><b>(c) HiDraft</b>scan and fetch overlap</p><div class="tk two" data-lane="c"></div></div>
+        <div class="st-row"><p class="st-lab"><b>Target attention</b>at the middle layer, in (c)</p><div class="st-track st-bars" data-t="bars"></div></div>
         <div class="st-row"><p class="st-lab"><b>Page store</b>all drafter KV, in host DRAM</p><div class="st-track" data-t="store"></div></div>
         <div class="st-row"><p class="st-lab"><b>Paged KV pool</b>on the GPU, what the drafter reads</p><div class="st-track" data-t="pool"></div></div>
       </div>
-      <div class="keys"><span><i style="background:#7c88a6"></i>target layer, verifying</span><span><i style="background:#3f9e9a"></i>target attention, scan</span><span><i style="background:#f2a23a"></i>selected page, fetch</span><span><i style="background:#5a8fd8"></i>newest pages</span><span><i style="background:#2c4a8c"></i>draft</span></div>
+      <div class="keys"><span><i style="background:#7c88a6"></i>target layer, verifying</span><span><i style="background:#2a7f7b"></i>scoring layer</span><span><i style="background:#3f9e9a"></i>target attention, scan</span><span><i style="background:#f2a23a"></i>selected page, fetch</span><span><i style="background:#5a8fd8"></i>newest pages</span><span><i style="background:#2c4a8c"></i>draft</span></div>
       <noscript><div class="plate pad"><img src="{{IMG:hidraft-method.png}}" alt="One decoding step of HiDraft: score every page at a middle layer, select the best, place them before the newest tokens" width="2445" height="843"></div></noscript>
     </div>
-    <p class="figcap"><b>Figure 3.</b> One decoding step, on a clock (illustrative: page counts, scores and durations are not to scale). The target's layers light up as it verifies. Scored at the middle layer, the pages are scanned, selected and fetched under the remaining layers, and the next draft starts when verification ends. Switch to the last layer to see the drafter wait.</p>
+    <p class="figcap"><b>Figure 3.</b> One decoding step, three ways (illustrative: page counts, scores and durations are not to scale). Time runs left to right. (a) Scoring at the last layer waits for the scan and the fetch. (b) Keeping all drafter KV on the GPU avoids the fetch, at the cost of the memory. (c) HiDraft scores at a middle layer, so the scan and the fetch run under the remaining layers, and the pages move from the page store into the GPU pool before verification ends.</p>
     <ol class="list">
       <li><b>Estimate.</b> While the target verifies, the queries of its last 8 tokens at one middle layer score every 64-token page of older context by the attention they pay to it.</li>
       <li><b>Select.</b> The highest-scoring pages fill the budget, next to a local window of the newest 512 tokens.</li>
       <li><b>Place.</b> The drafter reads the selected pages right before its newest tokens, at the positions a window would use, so every distance it sees stays in the range it was trained on.</li>
     </ol>
-    <p><b>Why a middle layer?</b> The target's attention is the signal, and a middle layer gives it early. Its scores select as well as the last layer's (on Qwen3.8-27B, an acceptance length of 9.73 against 9.74), and they are ready while the rest of the verification pass is still running, which is exactly the time needed to fetch the pages. In Hibana, our inference engine for the DGX Spark, the scoring layer of Inkling-2-Mini is reached 36.9 ms into a 61.4 ms verification pass, and the selected pages are in memory 17.7 ms before the pass ends.</p>
     <p>The pages are chosen again at every step. The drafter's weights and the verification rule are untouched, so HiDraft is training-free and lossless.</p>
   </section>
 
   <section id="system">
     <h2>Keep the Rest off the GPU</h2>
-    <p>Selecting from the whole context means keeping the drafter's KV for the whole context, which is the memory the window was meant to save. HiDraft keeps it in two tiers. Every page of drafter KV is written to a page store in host DRAM, and a small paged pool on the GPU holds only the pages being read. The drafter's GPU memory no longer grows with the context.</p>
-    <p>Fetching pages back takes time, so HiDraft hides it. The scores come from a middle layer of the target, so the scan and the fetch run while the remaining layers are still verifying (Figure 4).</p>
-    <div class="card"><div class="plate pad narrow"><img src="{{IMG:hidraft-timeline.png}}" alt="Three schedules from a verification pass to the next draft: sequential scan and fetch, no offload, and HiDraft with the scan and fetch overlapping the remaining target layers" width="1185" height="843" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 4.</b> From a verification pass to the next draft (schematic, not to scale). (a) Scoring after the pass waits for the scan and the fetch. (b) Keeping all drafter KV on the GPU avoids the fetch. (c) HiDraft runs the scan and the fetch while the remaining layers verify.</p>
-    <p>The measured cost is small. With 32 concurrent requests in SGLang<sup><a href="#r7">7</a></sup>, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end.</p>
+    <p>Selecting from the whole context means keeping the drafter's KV for the whole context, which is the memory the window was meant to save. HiDraft keeps it in two tiers, the two bottom rows of Figure 3. Every page of drafter KV is written to a page store in host DRAM, and a small paged pool on the GPU holds only the pages being read. The drafter's GPU memory no longer grows with the context.</p>
+    <p>Fetching pages back takes time, and the middle layer is what hides it. Its scores select as well as the last layer's (on Qwen3.8-27B, an acceptance length of 9.73 against 9.74), and they are ready while the rest of the verification pass is still running, which is the time the scan and the fetch need: lane (c) of Figure 3. With 32 concurrent requests in SGLang<sup><a href="#r7">7</a></sup>, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end. In Hibana, our inference engine for the DGX Spark, the scoring layer of Inkling-2-Mini is reached 36.9 ms into a 61.4 ms verification pass, and the selected pages are in memory 17.7 ms before the pass ends.</p>
   </section>
 
   <section id="results">
@@ -351,18 +344,18 @@ table.acc th[colspan] { text-align: center; }
         </table></div>
       </details>
     </div>
-    <p class="figcap"><b>Figure 5.</b> Decode speedup over the target alone, on each of the eight workloads and their mean. Pick a target and a drafter. For Inkling-2-Mini, DSpark is its built-in drafter, and it has no MTP head.</p>
+    <p class="figcap"><b>Figure 4.</b> Decode speedup over the target alone, on each of the eight workloads and their mean. Pick a target and a drafter. For Inkling-2-Mini, DSpark is its built-in drafter, and it has no MTP head.</p>
     <ul class="list">
       <li><b>Every pair gets faster.</b> Across the eleven drafter–target pairs, the mean speedup rises from 2.47× to 3.36×.</li>
       <li><b>The gain follows the workload.</b> On retrieval and agent traces (RULER v2, MRCR, AgentLongBench), DFlash2 on Qwen3.8-27B goes from 3.01×–3.34× to 6.22×–7.90×, up to 2.6× faster than its window. The shorter SPEED-Bench prompts gain modestly, because most of what they need is already inside the window.</li>
-      <li><b>It beats full attention at long context.</b> On Qwen3.8-Flash-Next, the full-attention DSpark drafter slows down beyond 16K tokens; with HiDraft it decodes 45% faster at 256K. EAGLE-3<sup><a href="#r8">8</a></sup> on Llama-3.1-8B, which is slower than the target alone from 8K on, returns to 1.54×–1.80× (Figure 6, left).</li>
-      <li><b>It serves more requests.</b> HiDraft serves 2.2× more concurrent requests than the same selection with all drafter KV on the GPU. Against the plain window, its peak throughput is 2.3× higher on AgentLongBench and 1.6× higher on LongProc (Figure 6, right).</li>
+      <li><b>It beats full attention at long context.</b> On Qwen3.8-Flash-Next, the full-attention DSpark drafter slows down beyond 16K tokens; with HiDraft it decodes 45% faster at 256K. EAGLE-3<sup><a href="#r8">8</a></sup> on Llama-3.1-8B, which is slower than the target alone from 8K on, returns to 1.54×–1.80× (Figure 5, left).</li>
+      <li><b>It serves more requests.</b> HiDraft serves 2.2× more concurrent requests than the same selection with all drafter KV on the GPU. Against the plain window, its peak throughput is 2.3× higher on AgentLongBench and 1.6× higher on LongProc (Figure 5, right).</li>
     </ul>
     <div class="card pair">
       <div class="plate pad"><img src="{{IMG:hidraft-full-attention.png}}" alt="Decode speedup against context length on RULER for EAGLE-3 on Llama-3.1-8B and DSpark on Qwen3.8-Flash-Next, with full attention and with HiDraft" width="1122" height="628" loading="lazy"></div>
       <div class="plate pad"><img src="{{IMG:hidraft-serving.png}}" alt="Total throughput against per-user speed across concurrent requests on AgentLongBench and LongProc" width="1171" height="804" loading="lazy"></div>
     </div>
-    <p class="figcap"><b>Figure 6.</b> Left: two full-attention drafters on RULER, as released and with HiDraft. Right: total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next as concurrent requests \(N\) grow, on AgentLongBench (ALB) and LongProc.</p>
+    <p class="figcap"><b>Figure 5.</b> Left: two full-attention drafters on RULER, as released and with HiDraft. Right: total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next as concurrent requests \(N\) grow, on AgentLongBench (ALB) and LongProc.</p>
     <p>The <a href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">paper</a> has the full setup, an ablation of each part of the selection, and a comparison with refreshing the selection less often.</p>
 
     <h3>Hibana, on one DGX Spark</h3>
@@ -388,7 +381,7 @@ table.acc th[colspan] { text-align: center; }
         </table></div>
       </details>
     </div>
-    <p class="figcap"><b>Figure 7.</b> Hibana's numbers for Inkling-2-Mini with its DFlash2 drafter, on one DGX Spark (NVIDIA GB10), from a development branch. Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
+    <p class="figcap"><b>Figure 6.</b> Hibana's numbers for Inkling-2-Mini with its DFlash2 drafter, on one DGX Spark (NVIDIA GB10), from a development branch. Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
   </section>
 
   <section id="bibtex">
@@ -514,30 +507,42 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
 })();
 </script>
 <script>
-/* Figure 3: one decoding step on a clock. The top lane is time: the target's layers light up one after another, and
-   the scan, the fetch and the next draft are drawn where they happen. Scored at the middle layer, the pages are
-   scanned, selected and fetched under the remaining layers; scored at the last layer, the same work comes after
-   verification and the drafter waits; the dashed stretch is that wait, or the time saved. Page counts, scores and
-   durations are illustrative. */
+/* Figure 3: one decoding step, three ways, on a shared clock (the paper's schedule figure, animated). In each lane
+   the target's layers light up one after another, and the scan, the fetch and the next draft are drawn where they
+   happen: (a) and (b) score at the last layer, (c) HiDraft at the middle one. The page rows below follow (c): scores
+   appear at the middle layer, pages are selected and fetched from the page store into the GPU pool under the
+   remaining layers. Page counts, scores and durations are illustrative. */
 (() => {
   const root = document.getElementById("demo-step");
   if (!root) return;
   const FAR = 24, LOCAL = 2, PICK = 6, TOKENS = 4, LAYERS = 7, MID = (LAYERS + 1) / 2;
-  const L = 620, VERIFY = LAYERS * L, SCAN = 700, FETCH = 650, DRAFT = 750, HOLD = 1400;
-  const TOTAL = VERIFY + SCAN + FETCH + DRAFT;  /* the longer schedule (scored at the last layer) sets the scale */
+  const L = 620, VERIFY = LAYERS * L, SCORE = MID * L, SCAN = 700, FETCH = 650, DRAFT = 750, HOLD = 2000;
+  const TOTAL = VERIFY + SCAN + FETCH + DRAFT;  /* lane (a), the longest, sets the scale */
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const q = s => root.querySelector(s), pct = ms => 100 * ms / TOTAL + "%", unit = x => Math.max(0, Math.min(1, x));
-  const stage = q("#st-stage"), cap = q("#st-cap"), btn = q("#st-play"), where = q("#st-where"), beam = q(".tk-beam");
-  const cell = (parent, cls) => { const i = document.createElement("i"); i.className = cls; parent.appendChild(i); return i; };
+  const stage = q("#st-stage"), cap = q("#st-cap"), btn = q("#st-play"), beam = q(".tk-beam");
+  const el = (parent, tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; parent.appendChild(e); return e; };
+  const cell = (parent, cls) => el(parent, "i", cls);
 
-  /* the clock lane */
-  const lane = q(".tk-layers");
-  lane.style.width = pct(VERIFY);
-  const layers = Array.from({ length: LAYERS }, () => cell(lane, "").appendChild(document.createElement("u")));
-  const chip = { scan: q(".tk-chip.scan"), fetch: q(".tk-chip.fetch"), draft: q(".tk-chip.draft"), wait: q(".tk-chip.wait") }, head = q(".tk-head");
-  const tick = { mid: q('[data-tick="mid"]'), last: q('[data-tick="last"]') };
-  tick.mid.style.cssText = `left:${pct((MID - 0.5) * L)};transform:translateX(-50%)`;
-  tick.last.style.cssText = `left:${pct(VERIFY)};transform:translateX(-100%)`;
+  /* the schedule lanes: spans are revealed as the clock passes them */
+  const spans = [], heads = [], fills = [];
+  const lane = (name, scoreAt, parts) => {
+    const track = q(`[data-lane="${name}"]`), box = el(track, "div", "tk-layers");
+    box.style.width = pct(VERIFY);
+    const mine = Array.from({ length: LAYERS }, (_, i) => el(cell(box, i === scoreAt - 1 ? "score" : i >= scoreAt ? "rest" : ""), "u"));
+    fills.push(mine);
+    const put = (cls, text, from, len) => { const s = el(track, cls.startsWith("tk-name") ? "b" : "span", cls, text); s.style.left = pct(from); s.style.width = pct(len); return { s, from, len }; };
+    const until = scoreAt * L, label = scoreAt === LAYERS ? "Verify" : "Verify (to mid)";
+    put("tk-name", label, 0, until); spans.push(put("tk-name w", label, 0, until));  /* dark on the empty lane, white once it fills */
+    if (scoreAt < LAYERS) put("tk-name", "Remaining", until, VERIFY - until);
+    parts.forEach(p => spans.push(put("tk-chip " + p[0], p[1], p[2], p[3])));
+    heads.push(el(track, "i", "tk-head"));
+    return mine;
+  };
+  lane("a", LAYERS, [["scan", "Scan", VERIFY, SCAN], ["fetch", "Fetch", VERIFY + SCAN, FETCH], ["draft", "Draft", VERIFY + SCAN + FETCH, DRAFT]]);
+  lane("b", LAYERS, [["scan", "Scan", VERIFY, SCAN], ["draft", "Draft", VERIFY + SCAN, DRAFT]]);
+  const ours = lane("c", MID, [["draft", "Draft", VERIFY, DRAFT], ["scan sub", "Scan", SCORE, SCAN], ["fetch sub", "Fetch", SCORE + SCAN, FETCH],
+                               ["gain", "reduction", VERIFY + DRAFT, SCAN + FETCH]]);
 
   /* the three page rows share their columns: the far pages, the newest pages, then the draft's tokens */
   const row = (name, far, tail) => {
@@ -560,11 +565,10 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
     return { s, top: [...top].sort((a, b) => a - b) };
   };
 
-  let mode = "mid", cur = draw(), pool = Array(PICK).fill(null), poolAtStart = pool.slice();
-  let t = 0, fired = 0, plan, events, run = 0, playing = !still, visible = false, prev = 0;
+  let cur = draw(), pool = Array(PICK).fill(null), t = 0, fired = 0, run = 0, playing = !still, visible = false, prev = 0;
   const say = html => { cap.innerHTML = html; };
   const begin = () => {
-    say("The target verifies the last draft, layer by layer.");
+    say("The same step, scheduled three ways. The target verifies the last draft, layer by layer.");
     bars.forEach(u => { u.style.height = "0"; u.parentNode.classList.remove("top"); });
     store.forEach(c => c.classList.remove("sel"));
     tokens.forEach(k => { k.style.transitionDelay = "0ms"; k.className = "tok check"; });
@@ -572,16 +576,15 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   };
   const estimate = () => {
     bars.forEach((u, i) => { u.style.height = Math.round(cur.s[i] * 100) + "%"; });
-    const box = stage.getBoundingClientRect(), from = layers[(mode === "mid" ? MID : LAYERS) - 1].parentNode.getBoundingClientRect(), to = q('[data-t="bars"]').getBoundingClientRect();
+    const box = stage.getBoundingClientRect(), from = ours[MID - 1].parentNode.getBoundingClientRect(), to = q('[data-t="bars"]').getBoundingClientRect();
     beam.style.cssText = `left:${from.left + from.width / 2 - box.left}px;top:${from.bottom - box.top + 3}px;height:${to.top - from.bottom - 6}px`;
     beam.classList.add("on");  /* the scoring layer's queries become the scores below */
-    say(mode === "mid" ? "<b>① Estimate.</b> At the middle layer, the target's newest queries score every page. The rest of the pass is still to run."
-                       : "<b>① Estimate.</b> Scored at the last layer, the pages are known only once verification is over.");
+    say("<b>① Estimate.</b> In HiDraft, the middle layer's queries score every page. (a) and (b) score at the last layer and have to wait.");
   };
   const select = () => {
     cur.top.forEach(i => { bars[i].parentNode.classList.add("top"); store[i].classList.add("sel"); });
     slots.forEach((s, k) => { if (pool[k] != null && !cur.top.includes(pool[k])) s.classList.add("out"); });
-    say("<b>② Select.</b> The pages with the highest scores are chosen" + (mode === "mid" ? ", while the remaining layers keep verifying." : "."));
+    say("<b>② Select.</b> The pages with the highest scores are chosen, while the remaining layers keep verifying.");
   };
   const fetch = () => {
     slots.forEach((s, k) => { if (s.classList.contains("out")) { s.className = "slot"; pool[k] = null; } });
@@ -590,66 +593,41 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
       const k = pool.indexOf(null);
       pool[k] = p;
       if (still) return slots[k].classList.add("full");
-      const a = store[p].getBoundingClientRect(), b = slots[k].getBoundingClientRect(), f = document.createElement("span");
-      f.className = "fly";
+      const a = store[p].getBoundingClientRect(), b = slots[k].getBoundingClientRect(), f = el(stage, "span", "fly");
       f.style.cssText = `left:${a.left - box.left}px;top:${a.top - box.top}px;width:${a.width}px;height:${a.height}px;transition-duration:${FETCH - 150}ms;transition-delay:${n * 50}ms`;
-      stage.appendChild(f);
       requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transform = `translate(${b.left - a.left}px,${b.top - a.top}px)`; }));
       setTimeout(() => { f.remove(); if (mine === run) slots[k].classList.add("full"); }, FETCH - 150 + n * 50);
     });
     say(`<b>③ Place.</b> ${fresh.length} ${fresh.length === 1 ? "page is" : "pages are"} fetched from host DRAM into the pool on the GPU` + (kept ? `; the ${kept} already there stay.` : "."));
   };
-  const placed = () => { if (mode === "mid") say("The pages are in place, and the target is still verifying."); };
-  const verified = () => { tokens.forEach(k => { k.className = "tok"; }); };
-  const draft = () => {
+  const placed = () => say("HiDraft's pages are in place, and the target is still verifying.");
+  const verified = () => {
     tokens.forEach((k, i) => { k.style.transitionDelay = i * 140 + "ms"; k.className = "tok on"; });
-    say(mode === "mid" ? "Verification ends and the next draft starts at once: its pages are already there."
-                       : "Only now can the next draft start. The drafter waited for the scan and the fetch.");
+    say("Verification ends. HiDraft drafts at once: its pages are already there. (a) and (b) only start to scan now.");
   };
+  const last = () => say("(a) drafts last, after its scan and its fetch. The dashed stretch is the time HiDraft saves.");
+  const EVENTS = [[0, begin], [SCORE, estimate], [SCORE + 450, select], [SCORE + SCAN, fetch], [SCORE + SCAN + FETCH, placed], [VERIFY, verified], [VERIFY + SCAN + FETCH, last]];
 
-  const reveal = (el, f) => { el.style.clipPath = `inset(0 ${100 - 100 * unit(f)}% 0 0)`; };
-  const render = () => {
-    head.style.left = pct(Math.min(t, plan.D + DRAFT));
-    layers.forEach((u, i) => { u.style.width = 100 * unit((t - i * L) / L) + "%"; });
-    reveal(chip.scan, (t - plan.S) / SCAN); reveal(chip.fetch, (t - plan.S - SCAN) / FETCH); reveal(chip.draft, (t - plan.D) / DRAFT);
-    reveal(chip.wait, mode === "mid" ? (t - plan.D - DRAFT) / 350 : (t - VERIFY) / (plan.D - VERIFY));
+  const advance = () => {
+    while (fired < EVENTS.length && t >= EVENTS[fired][0]) EVENTS[fired++][1]();
+    heads.forEach(h => { h.style.left = pct(Math.min(t, TOTAL)); });
+    fills.forEach(f => f.forEach((u, i) => { u.style.width = 100 * unit((t - i * L) / L) + "%"; }));
+    spans.forEach(x => { x.s.style.clipPath = `inset(0 ${100 - 100 * unit((t - x.from) / x.len)}% 0 0)`; });
   };
-  const place = (el, from, len) => { el.style.left = pct(from); el.style.width = pct(len); };
-  const start = fresh => {  /* a new step, or the same step again after the scoring layer changed */
+  const start = fresh => {
     run++;
     stage.querySelectorAll(".fly").forEach(f => f.remove());
-    if (fresh) { cur = draw(cur); poolAtStart = pool.slice(); } else pool = poolAtStart.slice();
+    if (fresh) cur = draw(cur);
     slots.forEach((s, k) => { s.className = "slot" + (pool[k] != null ? " full" : ""); });
-    const S = (mode === "mid" ? MID : LAYERS) * L, ready = S + SCAN + FETCH, D = Math.max(VERIFY, ready);
-    plan = { S, D, end: D + DRAFT + HOLD };
-    events = [[0, begin], [VERIFY, verified], [S, estimate], [S + 450, select], [S + SCAN, fetch], [ready, placed], [D, draft]]
-      .map((e, i) => [e[0], i, e[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    place(chip.scan, S, SCAN); place(chip.fetch, S + SCAN, FETCH); place(chip.draft, D, DRAFT);
-    if (mode === "mid") place(chip.wait, D + DRAFT, TOTAL - D - DRAFT); else place(chip.wait, VERIFY, D - VERIFY);  /* what the choice of layer costs or saves */
-    chip.wait.textContent = mode === "mid" ? "time saved" : "drafter waits";
-    layers.forEach((u, i) => u.parentNode.classList.toggle("score", i === (mode === "mid" ? MID : LAYERS) - 1));
-    tick.mid.classList.toggle("on", mode === "mid"); tick.last.classList.toggle("on", mode === "last");
-    where.textContent = mode === "mid" ? "at the middle layer" : "at the last layer";
     t = 0; fired = 0;
     advance();
   };
-  const advance = () => {
-    while (fired < events.length && t >= events[fired][0]) events[fired++][2]();
-    render();
-  };
-  const finish = () => { t = plan.D + DRAFT; advance(); };  /* no motion: show the step's end state */
+  const finish = () => { t = TOTAL; advance(); };  /* no motion: show the step's end state */
   const frame = now => {
-    if (playing && visible) { t += Math.min(now - prev, 60); advance(); if (t >= plan.end) start(true); }
+    if (playing && visible) { t += Math.min(now - prev, 60); advance(); if (t >= TOTAL + HOLD) start(true); }
     prev = now;
     requestAnimationFrame(frame);
   };
-
-  root.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => {
-    mode = b.dataset.mode;
-    root.querySelectorAll("[data-mode]").forEach(o => o.setAttribute("aria-pressed", String(o === b)));
-    start(false);
-    if (still) finish();
-  }));
   btn.textContent = still ? "Next step" : "Pause";
   btn.addEventListener("click", () => {
     if (still) { start(true); return finish(); }
@@ -661,8 +639,8 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   requestAnimationFrame(frame);
 })();
 
-/* The bar figures: rows of bars for one set of choices at a time. Figure 5 holds the numbers behind the paper's
-   results grid and Table 1; Figure 7 holds our Hibana runs of Inkling-2-Mini on a DGX Spark. */
+/* The bar figures: rows of bars for one set of choices at a time. Figure 4 holds the numbers behind the paper's
+   results grid and Table 1; Figure 6 holds our Hibana runs of Inkling-2-Mini on a DGX Spark. */
 (() => {
   const explorer = (id, controls, view) => {  /* view(state) -> { rows, scale, text(value), off: { control: [choices not available] } } */
     const root = document.getElementById(id);
