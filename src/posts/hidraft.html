@@ -175,6 +175,16 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .tk-chip.sub { top: 29px; height: 21px; line-height: 21px; }
 .tk-chip.gain { border: 1.5px dashed var(--ink-3); line-height: 23px; font-style: italic; color: var(--ink-2); }
 .tk-head { position: absolute; top: -3px; bottom: -3px; left: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); opacity: 0.45; }
+.tier { display: grid; gap: 10px; padding: 12px 14px 14px; border: 1.5px solid var(--rule); border-radius: 12px; }
+.tier-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 0.8125rem; color: var(--ink-3); }
+.tier-head svg { width: 19px; height: 19px; flex: none; color: var(--ink); }
+.tier-head b { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
+.tier-link { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 30px; margin: -5px 0; font-size: 0.75rem; color: var(--ink-3); }
+.tier-link span { display: inline-flex; align-items: center; gap: 6px; transition: color .25s; }
+.tier-link svg { width: 11px; height: 13px; flex: none; }
+.tier-link span.on { color: var(--ink); font-weight: 600; }
+.fly.new { background: #5a8fd8; }
+.st-track > i.fill { flex: 15.8 1 0; background: none; }
 .st-track > i.tok { flex: 0.55 1 0; background: none; box-shadow: inset 0 0 0 1.5px var(--rule); transition: background-color .25s; }
 .st-track > i.tok.check { box-shadow: inset 0 0 0 1.5px #2c4a8c; }
 .st-track > i.tok.on { background: #2c4a8c; box-shadow: none; }
@@ -366,12 +376,19 @@ table.acc th[colspan] { text-align: center; }
         <div class="st-row"><p class="st-lab"><b>(a) Sequential</b>select, then fetch from host DRAM</p><div class="tk" data-lane="a"></div></div>
         <div class="st-row"><p class="st-lab"><b>(b) No offload</b>all drafter KV on the GPU</p><div class="tk" data-lane="b"></div></div>
         <div class="st-row"><p class="st-lab"><b>(c) HiDraft</b>scan and fetch overlap</p><div class="tk two" data-lane="c"></div></div>
-        <div class="st-row"><p class="st-lab"><b>Page store</b>all drafter KV, in host DRAM</p><div class="st-track" data-t="store"></div></div>
-        <div class="st-row"><p class="st-lab"><b>Paged KV pool</b>on the GPU, what the drafter reads</p><div class="st-track" data-t="pool"></div></div>
+        <div class="tier">
+          <p class="tier-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/></svg><b>GPU memory</b><span>paged KV pool: only the pages the drafter reads</span></p>
+          <div class="st-track" data-t="pool"></div>
+        </div>
+        <p class="tier-link"><span data-link="write"><svg viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 1v11M2 8l4 4 4-4"/></svg>every new page is written down</span><span data-link="fetch"><svg viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 13V2M2 6l4-4 4 4"/></svg>selected pages are fetched up</span></p>
+        <div class="tier">
+          <p class="tier-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="9" rx="1.5"/><path d="M6.5 10v3M10 10v3M13.5 10v3M17 10v3M5 16v2.5M8.5 16v2.5M12 16v2.5M15.5 16v2.5M19 16v2.5"/></svg><b>Host DRAM</b><span>page store: the drafter KV of the whole context (an SSD in Hibana on the DGX Spark)</span></p>
+          <div class="st-track" data-t="store"></div>
+        </div>
       </div>
       <div class="keys"><span><i style="background:#7c88a6"></i>target layer, verifying</span><span><i style="background:#2a7f7b"></i>scoring layer</span><span><i style="background:#3f9e9a"></i>scan</span><span><i style="background:#f2a23a"></i>selected page, fetch</span><span><i style="background:#5a8fd8"></i>newest pages</span><span><i style="background:#2c4a8c"></i>draft</span></div>
     </div>
-    <p class="figcap"><b>Figure 5.</b> The hierarchical drafter KV in one decoding step, with three ways to schedule it (illustrative: page counts and durations are not to scale). Time runs left to right in the lanes. (a) Scoring at the last layer waits for the scan and the fetch. (b) Keeping the full drafter KV on the GPU avoids the fetch, at the cost of the memory in Figure 4. (c) HiDraft scores at a middle layer, so the selected pages move from the page store into the GPU pool while the remaining layers verify.</p>
+    <p class="figcap"><b>Figure 5.</b> The hierarchical drafter KV in one decoding step, with three ways to schedule it (illustrative: page counts and durations are not to scale). Time runs left to right in the lanes. (a) Scoring at the last layer waits for the scan and the fetch. (b) Keeping the full drafter KV on the GPU avoids the fetch, at the cost of the memory in Figure 4. (c) HiDraft scores at a middle layer, so the selected pages move from the page store in host DRAM into the pool on the GPU while the remaining layers verify.</p>
     <p>Fetching pages from the page store takes time, and scoring at a middle layer hides it. The scores from the middle layer select as well as those from the last layer (on Qwen3.8-27B, an acceptance length of 9.73 against 9.74), and they are available while the rest of the verification pass is still running, which is the time that the scan and the fetch need: lane (c) of Figure 5. With 32 concurrent requests in SGLang<sup><a href="#r7">7</a></sup>, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end. In Hibana, our inference engine for the DGX Spark, the scoring layer of Inkling-2-Mini is reached 36.9 ms into a 61.4 ms verification pass, and the selected pages are in memory 17.7 ms before the pass ends.</p>
   </section>
 
@@ -656,8 +673,8 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
 /* Figure 5: the hierarchical drafter KV in one decoding step, three ways, on a shared clock (the paper's schedule
    figure, animated). In each lane the target's layers light up one after another, and the scan, the fetch and the
    next draft are drawn where they happen: (a) and (b) score at the last layer, (c) HiDraft at the middle one. The two
-   rows below follow (c): the selected pages are marked in the page store and fetched into the GPU pool under the
-   remaining layers; pages already in the pool stay. Page counts and durations are illustrative. */
+   two storage tiers below follow (c): new pages are written down to the page store, the selected pages are marked
+   there and fetched up into the GPU pool under the remaining layers; pages already in the pool stay. Page counts and durations are illustrative. */
 (() => {
   const root = document.getElementById("demo-step");
   if (!root) return;
@@ -688,14 +705,19 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   lane("c", MID, [["draft", "Draft", VERIFY, DRAFT], ["scan sub", "Scan", SCORE, SCAN], ["fetch sub", "Fetch", SCORE + SCAN, FETCH],
                   ["gain", "reduction", VERIFY + DRAFT, SCAN + FETCH]]);
 
-  const row = (name, far, tail) => {
-    const t = q(`[data-t="${name}"]`), cells = Array.from({ length: FAR }, (_, i) => cell(t, far(i)));
-    for (let i = 0; i < LOCAL; i++) cell(t, "local");
-    cell(t, "gap");
-    return { cells, tokens: Array.from({ length: TOKENS }, () => cell(t, tail === "draft" ? "tok" : "sp")) };
+  const many = (track, n, cls) => Array.from({ length: n }, () => cell(q(`[data-t="${track}"]`), cls));
+  const slots = many("pool", PICK, "slot"), poolNew = many("pool", LOCAL, "local");
+  many("pool", 1, "gap");
+  const tokens = many("pool", TOKENS, "tok");
+  many("pool", 1, "fill");  /* the pool is short: it holds a window's worth of pages, whatever the context length */
+  const store = many("store", FAR, ""), storeNew = many("store", LOCAL, "local");
+  const link = name => q(`[data-link="${name}"]`);
+  const fly = (from, to, cls, ms, delay, done) => {  /* a page moving from one tier to the other */
+    const box = stage.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), f = el(stage, "span", "fly" + cls), mine = run;
+    f.style.cssText = `left:${a.left - box.left}px;top:${a.top - box.top}px;width:${a.width}px;height:${a.height}px;transition-duration:${ms}ms;transition-delay:${delay}ms`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transform = `translate(${b.left - a.left}px,${b.top - a.top}px)`; }));
+    setTimeout(() => { f.remove(); if (mine === run && done) done(); }, ms + delay);
   };
-  const store = row("store", () => "", "pages").cells;
-  const poolRow = row("pool", i => i >= FAR - PICK ? "slot" : "none", "draft"), slots = poolRow.cells.slice(FAR - PICK), tokens = poolRow.tokens;
 
   let seed = 20261209;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -712,7 +734,14 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
       say("The same step, scheduled three ways. The target verifies the last draft, layer by layer.");
       store.forEach(c => c.classList.remove("sel"));
       tokens.forEach(k => { k.style.transitionDelay = "0ms"; k.className = "tok check"; });
+      link("write").classList.remove("on"); link("fetch").classList.remove("on");
     }],
+    [L, () => {
+      link("write").classList.add("on");
+      if (!still) poolNew.forEach((c, i) => fly(c, storeNew[i], " new", 600, i * 90));
+      say("The newest pages of drafter KV are also written to the page store in host DRAM, in the background.");
+    }],
+    [L + 1100, () => link("write").classList.remove("on")],
     [SCORE, () => say("In HiDraft, the page scores are ready at the middle layer, and the scan starts. (a) and (b) score at the last layer and have to wait.")],
     [SCORE + 450, () => {
       cur.forEach(i => store[i].classList.add("sel"));
@@ -721,19 +750,17 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
     }],
     [SCORE + SCAN, () => {
       slots.forEach((s, k) => { if (s.classList.contains("out")) { s.className = "slot"; pool[k] = null; } });
-      const fresh = cur.filter(p => !pool.includes(p)), kept = PICK - fresh.length, box = stage.getBoundingClientRect(), mine = run;
+      const fresh = cur.filter(p => !pool.includes(p)), kept = PICK - fresh.length;
+      link("fetch").classList.add("on");
       fresh.forEach((p, n) => {
         const k = pool.indexOf(null);
         pool[k] = p;
         if (still) return slots[k].classList.add("full");
-        const a = store[p].getBoundingClientRect(), b = slots[k].getBoundingClientRect(), f = el(stage, "span", "fly");
-        f.style.cssText = `left:${a.left - box.left}px;top:${a.top - box.top}px;width:${a.width}px;height:${a.height}px;transition-duration:${FETCH - 150}ms;transition-delay:${n * 50}ms`;
-        requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transform = `translate(${b.left - a.left}px,${b.top - a.top}px)`; }));
-        setTimeout(() => { f.remove(); if (mine === run) slots[k].classList.add("full"); }, FETCH - 150 + n * 50);
+        fly(store[p], slots[k], "", FETCH - 150, n * 50, () => slots[k].classList.add("full"));
       });
       say(`${fresh.length} ${fresh.length === 1 ? "page is" : "pages are"} fetched from host DRAM into the pool on the GPU` + (kept ? `; the ${kept} already there stay.` : "."));
     }],
-    [SCORE + SCAN + FETCH, () => say("HiDraft's pages are in place, and the target is still verifying.")],
+    [SCORE + SCAN + FETCH, () => { link("fetch").classList.remove("on"); say("HiDraft's pages are in place, and the target is still verifying."); }],
     [VERIFY, () => {
       tokens.forEach((k, i) => { k.style.transitionDelay = i * 140 + "ms"; k.className = "tok on"; });
       say("Verification ends. HiDraft drafts at once: its pages are already there. (a) and (b) only start to scan now.");
