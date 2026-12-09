@@ -134,7 +134,27 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .keys span { display: inline-flex; align-items: center; gap: 7px; }
 .keys i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 
-/* Figure 2. The top lane is a clock: the target's layers, then the draft; the scan and the fetch sit under whatever runs beside them */
+/* Figure 1: a draft and its verification, token by token */
+.vf-line { display: flex; flex-wrap: wrap; gap: 5px; align-items: flex-end; }
+.tkn { display: inline-block; box-sizing: border-box; text-align: center; white-space: nowrap; font: 500 0.8125rem/1 var(--f-mono); padding: 7px 9px; border-radius: 7px; background: var(--surface); color: var(--ink); }
+.tkn.far { padding: 5.5px 9px; background: none; border: 1.5px dashed var(--rule); color: var(--ink-3); transition: border-color .3s, background-color .3s, color .3s; }
+.tkn.far.sel { border: 1.5px solid #f2a23a; background: #fdf1de; color: var(--ink); }
+.vf-note { align-self: center; margin-left: 6px; font-size: 0.8125rem; color: var(--ink-3); }
+.vf-cell { display: grid; justify-items: center; gap: 3px; }
+.vf-cell .tkn { opacity: 0; transform: translateY(4px); transition: opacity .25s, transform .25s, background-color .3s, color .3s; }
+.vf-cell.in .tkn { opacity: 1; transform: none; }
+.vf-cell.d .tkn { background: #2c4a8c; color: #ffffff; }
+.vf-cell.d.cut .tkn { opacity: 0.3; text-decoration: line-through; }
+.vf-cell.t.no .tkn { background: #55617f; color: #ffffff; }
+.vf-cell.t.void .tkn { opacity: 0.35; }
+.vf-cell .mark { height: 16px; font: 700 0.8125rem/16px var(--f-body); font-style: normal; opacity: 0; transition: opacity .2s; }
+.vf-cell.marked .mark { opacity: 1; }
+.vf-cell.ok .mark, .vf-ok { color: #2a7f7b; }
+.vf-cell.no .mark, .vf-no { color: var(--accent); }
+.vf-pass { height: 4px; max-width: 320px; margin-bottom: 6px; border-radius: 2px; background: var(--surface); overflow: hidden; }
+.vf-pass u { display: block; width: 0; height: 100%; background: #7c88a6; }
+.vf-result { min-height: 1.5em; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+/* Figure 3. The top lane is a clock: the target's layers, then the draft; the scan and the fetch sit under whatever runs beside them */
 .tk-ticks { position: relative; height: 18px; font-size: 0.75rem; color: var(--ink-3); white-space: nowrap; }
 .tk-ticks span { position: absolute; top: 0; transition: color .3s; }
 .tk-ticks span.on { color: #2a7f7b; font-weight: 600; }
@@ -237,10 +257,26 @@ table.acc th[colspan] { text-align: center; }
 
   <section id="challenge">
     <h2>A Window Forgets</h2>
-    <p>In speculative decoding, a small drafter proposes several tokens and the target verifies them in one pass. The more drafted tokens each step keeps (the acceptance length), the faster the decoding.</p>
+    <p>In speculative decoding, a small drafter proposes several tokens and the target verifies them in one pass (Figure 1). The more tokens each step keeps (the acceptance length), the faster the decoding.</p>
+    <div class="card demo" id="demo-verify">
+      <div class="demo-top">
+        <div class="seg" role="group" aria-label="What the drafter reads"><span>The drafter reads</span><button type="button" data-read="win" aria-pressed="true">its 2K window</button><button type="button" data-read="hd" aria-pressed="false">the pages the target selects</button></div>
+        <button class="chip" type="button" id="vf-play">Pause</button>
+      </div>
+      <p class="demo-cap" id="vf-cap" aria-live="polite">The drafter guesses the next 7 tokens at once.</p>
+      <div class="stage" id="vf-stage">
+        <div class="st-row"><p class="st-lab"><b>Far page</b>180K tokens back</p><div class="vf-line"><span class="tkn far unread" id="vf-far">… the door code is 7419 …</span><span class="vf-note" id="vf-farnote">outside the window, not read</span></div></div>
+        <div class="st-row"><p class="st-lab"><b>Text so far</b>the newest tokens</p><div class="vf-line"><span class="tkn">…</span><span class="tkn">The</span><span class="tkn">door</span><span class="tkn">code</span><span class="tkn">is</span></div></div>
+        <div class="st-row"><p class="st-lab"><b>Drafter</b>guesses 7 tokens at once</p><div class="vf-line" id="vf-draft"></div></div>
+        <div class="st-row"><p class="st-lab"><b>Target</b>one verification pass</p><div><div class="vf-pass"><u></u></div><div class="vf-line" id="vf-target"></div></div></div>
+        <div class="st-row"><p class="st-lab"></p><p class="vf-result" id="vf-result"></p></div>
+      </div>
+      <div class="keys"><span><i style="background:#2c4a8c"></i>drafted token</span><span><i style="background:#55617f"></i>the target's own token, kept</span><span><b class="vf-ok">✓</b>guess matches the target</span><span><b class="vf-no">✗</b>first mismatch: the rest is dropped</span></div>
+    </div>
+    <p class="figcap"><b>Figure 1.</b> One step of speculative decoding (illustrative text). The drafter guesses a block of tokens. The target checks them all in one forward pass, keeps the guesses up to the first mismatch, and adds its own token there. A drafter that cannot read the far page guesses the code wrong, and the step keeps one token instead of six.</p>
     <p>A drafter that attends to the whole context pays for it: for eight 256K-token requests on Qwen3.8-27B, the full-attention DSpark drafter<sup><a href="#r1">1</a></sup> needs 40 GiB of GPU memory for its KV alone. So recent drafters such as EAGLE-4<sup><a href="#r2">2</a></sup>, Windowed-MTP<sup><a href="#r3">3</a></sup> and DFlash2<sup><a href="#r4">4</a></sup> attend only to a sliding window of the newest tokens. The price is acceptance length. Once the text that the next tokens depend on leaves the window, the drafter is guessing. Across five targets, DFlash2 loses 20–38% of its acceptance length on RULER<sup><a href="#r5">5</a></sup> and 15–43% on MRCR<sup><a href="#r6">6</a></sup> by 256K tokens.</p>
     <div class="card"><div class="plate pad"><img src="{{IMG:hidraft-accept-drop.png}}" alt="Acceptance length of DFlash2 against context length on RULER and MRCR for five targets, with its sliding window and with selected far pages" width="2122" height="998" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 1.</b> Acceptance length of DFlash2 against context length, on RULER (top) and MRCR (bottom). Blue: the drafter with its 2K sliding window, labelled with its decline at 256K. Orange: the same read budget, filled with selected far pages.</p>
+    <p class="figcap"><b>Figure 2.</b> Acceptance length of DFlash2 against context length, on RULER (top) and MRCR (bottom). Blue: the drafter with its 2K sliding window, labelled with its decline at 256K. Orange: the same read budget, filled with selected far pages.</p>
   </section>
 
   <section id="method">
@@ -273,7 +309,7 @@ table.acc th[colspan] { text-align: center; }
       <div class="keys"><span><i style="background:#7c88a6"></i>target layer, verifying</span><span><i style="background:#3f9e9a"></i>target attention, scan</span><span><i style="background:#f2a23a"></i>selected page, fetch</span><span><i style="background:#5a8fd8"></i>newest pages</span><span><i style="background:#2c4a8c"></i>draft</span></div>
       <noscript><div class="plate pad"><img src="{{IMG:hidraft-method.png}}" alt="One decoding step of HiDraft: score every page at a middle layer, select the best, place them before the newest tokens" width="2445" height="843"></div></noscript>
     </div>
-    <p class="figcap"><b>Figure 2.</b> One decoding step, on a clock (illustrative: page counts, scores and durations are not to scale). The target's layers light up as it verifies. Scored at the middle layer, the pages are scanned, selected and fetched under the remaining layers, and the next draft starts when verification ends. Switch to the last layer to see the drafter wait.</p>
+    <p class="figcap"><b>Figure 3.</b> One decoding step, on a clock (illustrative: page counts, scores and durations are not to scale). The target's layers light up as it verifies. Scored at the middle layer, the pages are scanned, selected and fetched under the remaining layers, and the next draft starts when verification ends. Switch to the last layer to see the drafter wait.</p>
     <ol class="list">
       <li><b>Estimate.</b> While the target verifies, the queries of its last 8 tokens at one middle layer score every 64-token page of older context by the attention they pay to it.</li>
       <li><b>Select.</b> The highest-scoring pages fill the budget, next to a local window of the newest 512 tokens.</li>
@@ -286,9 +322,9 @@ table.acc th[colspan] { text-align: center; }
   <section id="system">
     <h2>Keep the Rest off the GPU</h2>
     <p>Selecting from the whole context means keeping the drafter's KV for the whole context, which is the memory the window was meant to save. HiDraft keeps it in two tiers. Every page of drafter KV is written to a page store in host DRAM, and a small paged pool on the GPU holds only the pages being read. The drafter's GPU memory no longer grows with the context.</p>
-    <p>Fetching pages back takes time, so HiDraft hides it. The scores come from a middle layer of the target, so the scan and the fetch run while the remaining layers are still verifying (Figure 3).</p>
+    <p>Fetching pages back takes time, so HiDraft hides it. The scores come from a middle layer of the target, so the scan and the fetch run while the remaining layers are still verifying (Figure 4).</p>
     <div class="card"><div class="plate pad narrow"><img src="{{IMG:hidraft-timeline.png}}" alt="Three schedules from a verification pass to the next draft: sequential scan and fetch, no offload, and HiDraft with the scan and fetch overlapping the remaining target layers" width="1185" height="843" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 3.</b> From a verification pass to the next draft (schematic, not to scale). (a) Scoring after the pass waits for the scan and the fetch. (b) Keeping all drafter KV on the GPU avoids the fetch. (c) HiDraft runs the scan and the fetch while the remaining layers verify.</p>
+    <p class="figcap"><b>Figure 4.</b> From a verification pass to the next draft (schematic, not to scale). (a) Scoring after the pass waits for the scan and the fetch. (b) Keeping all drafter KV on the GPU avoids the fetch. (c) HiDraft runs the scan and the fetch while the remaining layers verify.</p>
     <p>The measured cost is small. With 32 concurrent requests in SGLang<sup><a href="#r7">7</a></sup>, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end.</p>
   </section>
 
@@ -315,18 +351,18 @@ table.acc th[colspan] { text-align: center; }
         </table></div>
       </details>
     </div>
-    <p class="figcap"><b>Figure 4.</b> Decode speedup over the target alone, on each of the eight workloads and their mean. Pick a target and a drafter. For Inkling-2-Mini, DSpark is its built-in drafter, and it has no MTP head.</p>
+    <p class="figcap"><b>Figure 5.</b> Decode speedup over the target alone, on each of the eight workloads and their mean. Pick a target and a drafter. For Inkling-2-Mini, DSpark is its built-in drafter, and it has no MTP head.</p>
     <ul class="list">
       <li><b>Every pair gets faster.</b> Across the eleven drafter–target pairs, the mean speedup rises from 2.47× to 3.36×.</li>
       <li><b>The gain follows the workload.</b> On retrieval and agent traces (RULER v2, MRCR, AgentLongBench), DFlash2 on Qwen3.8-27B goes from 3.01×–3.34× to 6.22×–7.90×, up to 2.6× faster than its window. The shorter SPEED-Bench prompts gain modestly, because most of what they need is already inside the window.</li>
-      <li><b>It beats full attention at long context.</b> On Qwen3.8-Flash-Next, the full-attention DSpark drafter slows down beyond 16K tokens; with HiDraft it decodes 45% faster at 256K. EAGLE-3<sup><a href="#r8">8</a></sup> on Llama-3.1-8B, which is slower than the target alone from 8K on, returns to 1.54×–1.80× (Figure 5, left).</li>
-      <li><b>It serves more requests.</b> HiDraft serves 2.2× more concurrent requests than the same selection with all drafter KV on the GPU. Against the plain window, its peak throughput is 2.3× higher on AgentLongBench and 1.6× higher on LongProc (Figure 5, right).</li>
+      <li><b>It beats full attention at long context.</b> On Qwen3.8-Flash-Next, the full-attention DSpark drafter slows down beyond 16K tokens; with HiDraft it decodes 45% faster at 256K. EAGLE-3<sup><a href="#r8">8</a></sup> on Llama-3.1-8B, which is slower than the target alone from 8K on, returns to 1.54×–1.80× (Figure 6, left).</li>
+      <li><b>It serves more requests.</b> HiDraft serves 2.2× more concurrent requests than the same selection with all drafter KV on the GPU. Against the plain window, its peak throughput is 2.3× higher on AgentLongBench and 1.6× higher on LongProc (Figure 6, right).</li>
     </ul>
     <div class="card pair">
       <div class="plate pad"><img src="{{IMG:hidraft-full-attention.png}}" alt="Decode speedup against context length on RULER for EAGLE-3 on Llama-3.1-8B and DSpark on Qwen3.8-Flash-Next, with full attention and with HiDraft" width="1122" height="628" loading="lazy"></div>
       <div class="plate pad"><img src="{{IMG:hidraft-serving.png}}" alt="Total throughput against per-user speed across concurrent requests on AgentLongBench and LongProc" width="1171" height="804" loading="lazy"></div>
     </div>
-    <p class="figcap"><b>Figure 5.</b> Left: two full-attention drafters on RULER, as released and with HiDraft. Right: total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next as concurrent requests \(N\) grow, on AgentLongBench (ALB) and LongProc.</p>
+    <p class="figcap"><b>Figure 6.</b> Left: two full-attention drafters on RULER, as released and with HiDraft. Right: total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next as concurrent requests \(N\) grow, on AgentLongBench (ALB) and LongProc.</p>
     <p>The <a href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">paper</a> has the full setup, an ablation of each part of the selection, and a comparison with refreshing the selection less often.</p>
 
     <h3>Hibana, on one DGX Spark</h3>
@@ -352,7 +388,7 @@ table.acc th[colspan] { text-align: center; }
         </table></div>
       </details>
     </div>
-    <p class="figcap"><b>Figure 6.</b> Hibana's numbers for Inkling-2-Mini with its DFlash2 drafter, on one DGX Spark (NVIDIA GB10), from a development branch. Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
+    <p class="figcap"><b>Figure 7.</b> Hibana's numbers for Inkling-2-Mini with its DFlash2 drafter, on one DGX Spark (NVIDIA GB10), from a development branch. Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
   </section>
 
   <section id="bibtex">
@@ -396,7 +432,89 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
 }));
 </script>
 <script>
-/* Figure 2: one decoding step on a clock. The top lane is time: the target's layers light up one after another, and
+/* Figure 1: one step of speculative decoding. The drafter's block appears, the target's pass runs once, and the
+   guesses are kept up to the first mismatch, where the target's own token is kept instead. The text is illustrative:
+   the same step is shown for a drafter that cannot read the far page and for one that can. */
+(() => {
+  const root = document.getElementById("demo-verify");
+  if (!root) return;
+  const TARGET = ["7", "4", "1", "9", ".", "Now", "press"];
+  const DRAFT = { win: ["2", "0", "2", "6", ".", "Then", "press"], hd: ["7", "4", "1", "9", ".", "Then", "press"] };
+  const GUESS = 300, PASS_AT = 1500, PASS = 1000, MARK_AT = PASS_AT + PASS + 400, HOLD = 3200;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const q = s => root.querySelector(s), unit = x => Math.max(0, Math.min(1, x));
+  const cap = q("#vf-cap"), far = q("#vf-far"), farNote = q("#vf-farnote"), pass = q(".vf-pass u"), result = q("#vf-result"), btn = q("#vf-play");
+  const cells = (box, kind) => TARGET.map(() => {
+    const c = document.createElement("span");
+    c.innerHTML = (kind === "t" ? '<i class="mark"></i>' : "") + '<span class="tkn"></span>';
+    q(box).appendChild(c);
+    return c;
+  });
+  const drafted = cells("#vf-draft", "d"), checked = cells("#vf-target", "t");
+  let mode = "win", auto = true, t = 0, fired = 0, events, end, playing = !still, visible = false, prev = 0;
+  const say = text => { cap.textContent = text; };
+  const start = () => {
+    const d = DRAFT[mode];
+    let kept = 0;
+    while (kept < d.length && d[kept] === TARGET[kept]) kept++;  /* the guesses that match, up to the first mismatch */
+    drafted.forEach((c, i) => { c.className = "vf-cell d"; c.lastChild.textContent = d[i]; c.lastChild.style.cssText = ""; });
+    checked.forEach((c, i) => {  /* past the mismatch the target's predictions followed a wrong guess, so they are void */
+      c.className = "vf-cell t"; c.lastChild.style.cssText = ""; c.firstChild.style.cssText = "";
+      c.lastChild.textContent = i <= kept ? TARGET[i] : "·"; c.firstChild.textContent = i < kept ? "✓" : i === kept ? "✗" : "";
+    });
+    drafted.forEach((c, i) => {  /* a guess and its check share a column */
+      const w = Math.max(c.lastChild.offsetWidth, checked[i].lastChild.offsetWidth) + "px";
+      c.lastChild.style.minWidth = w; checked[i].lastChild.style.minWidth = w;
+    });
+    far.className = "tkn far " + (mode === "win" ? "unread" : "sel");
+    farNote.textContent = mode === "win" ? "outside the window, not read" : "selected by the target, read by the drafter";
+    root.querySelectorAll("[data-read]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.read === mode)));
+    result.textContent = "";
+    const done = MARK_AT + (kept + 1) * 170 + 350;
+    events = [
+      [0, () => say(mode === "win" ? "The drafter guesses the next 7 tokens at once. The code is on a far page it cannot read."
+                                   : "The drafter guesses the next 7 tokens at once. This time it reads the far page with the code.")],
+      [GUESS, () => drafted.forEach((c, i) => { c.lastChild.style.transitionDelay = i * 70 + "ms"; c.classList.add("in"); })],
+      [PASS_AT, () => say("The target checks all 7 in one forward pass: it predicts the token at every position.")],
+      [PASS_AT + PASS, () => checked.forEach(c => c.classList.add("in"))],
+      [MARK_AT, () => {
+        say("Guesses are kept up to the first mismatch. There, the target's own token is kept instead.");
+        checked.forEach((c, i) => {
+          if (i > kept) return c.classList.add("void");
+          c.firstChild.style.transitionDelay = i * 170 + "ms"; c.classList.add("marked", i < kept ? "ok" : "no");
+        });
+      }],
+      [done, () => {
+        drafted.forEach((c, i) => { c.lastChild.style.transitionDelay = "0ms"; if (i >= kept) c.classList.add("cut"); });
+        result.textContent = `Acceptance length ${kept + 1}: ${kept ? kept + " guesses" : "no guess"} kept, plus the target's own token.`;
+      }],
+    ];
+    end = done + HOLD; t = 0; fired = 0;
+    advance();
+  };
+  const advance = () => {
+    while (fired < events.length && t >= events[fired][0]) events[fired++][1]();
+    pass.style.width = 100 * unit((t - PASS_AT) / PASS) + "%";
+  };
+  const finish = () => { t = end; advance(); };
+  const frame = now => {
+    if (playing && visible) {
+      t += Math.min(now - prev, 60); advance();
+      if (t >= end) { if (auto) mode = mode === "win" ? "hd" : "win"; start(); }  /* until a choice is made, show one and then the other */
+    }
+    prev = now;
+    requestAnimationFrame(frame);
+  };
+  root.querySelectorAll("[data-read]").forEach(b => b.addEventListener("click", () => { auto = false; mode = b.dataset.read; start(); if (still) finish(); }));
+  btn.addEventListener("click", () => { playing = !playing; btn.textContent = playing ? "Pause" : "Play"; });
+  start();
+  if (still) { btn.hidden = true; return finish(); }
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.3 }).observe(q("#vf-stage"));
+  requestAnimationFrame(frame);
+})();
+</script>
+<script>
+/* Figure 3: one decoding step on a clock. The top lane is time: the target's layers light up one after another, and
    the scan, the fetch and the next draft are drawn where they happen. Scored at the middle layer, the pages are
    scanned, selected and fetched under the remaining layers; scored at the last layer, the same work comes after
    verification and the drafter waits; the dashed stretch is that wait, or the time saved. Page counts, scores and
@@ -543,8 +661,8 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   requestAnimationFrame(frame);
 })();
 
-/* The bar figures: rows of bars for one set of choices at a time. Figure 4 holds the numbers behind the paper's
-   results grid and Table 1; Figure 6 holds our Hibana runs of Inkling-2-Mini on a DGX Spark. */
+/* The bar figures: rows of bars for one set of choices at a time. Figure 5 holds the numbers behind the paper's
+   results grid and Table 1; Figure 7 holds our Hibana runs of Inkling-2-Mini on a DGX Spark. */
 (() => {
   const explorer = (id, controls, view) => {  /* view(state) -> { rows, scale, text(value), off: { control: [choices not available] } } */
     const root = document.getElementById(id);
