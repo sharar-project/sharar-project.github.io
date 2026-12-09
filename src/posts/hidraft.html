@@ -1,8 +1,9 @@
-<title>HiDraft: Plug-and-Play Patch for Enhancing Existing Draft Models on Long Context</title>
+<title>HiDraft: Long Context Speculative Decoding with Hierarchical Drafter KV</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="A training-free fix for drafters that lose accepted length at long context: the target's attention picks which far pages the drafter reads, within its 2,048-token budget.">
+<meta name="share-image" content="hidraft-overview.png">
+<meta name="description" content="HiDraft gives sliding-window drafters distant context for long-context speculative decoding, training-free and lossless: the target's attention selects the pages the drafter reads, and the rest of the drafter's KV stays in host DRAM.">
 <meta name="post:topic" content="Speculative decoding">
-<meta name="post:summary" content="Drafters lose accepted length once the context outgrows their 2,048-token window. HiDraft lets the target's attention pick which far pages the drafter reads, with no retraining. On MRCR at 64K context, Qwen3.8-27B decodes 2.1&times; faster, losslessly.">
+<meta name="post:summary" content="Sliding-window drafters lose up to 43% of their acceptance length at 256K tokens. HiDraft lets the target's attention select the far pages the drafter reads and keeps the rest of the drafter's KV in host DRAM, with no retraining. DFlash2's mean decode speedup rises from 2.82&times; to 4.04&times;, losslessly.">
 <meta name="post:moved-from" content="draftselect">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap">
 <style>
@@ -57,6 +58,7 @@ code { font-family: var(--f-mono); font-size: 0.88em; }
 .links { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
 .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; font: 500 0.875rem/1 var(--f-body); text-decoration: none; border: 1px solid var(--ink); background: var(--ink); color: #ffffff; cursor: pointer; }
 .btn:hover { background: #000000; }
+.btn svg { width: 15px; height: 15px; }
 
 /* sections */
 section { padding-block: 44px 0; display: grid; gap: 16px; border-top: 1px solid var(--rule); margin-top: 44px; }
@@ -70,6 +72,7 @@ sup a { text-decoration: none; color: var(--accent); font-size: 0.8em; font-vari
 .card { background: var(--surface); border-radius: var(--radius); padding: 26px; min-width: 0; }
 .plate { background: var(--bg); border-radius: 12px; overflow: hidden; }
 .plate img { display: block; width: 100%; height: auto; }
+.plate.pad { padding: 22px 24px; }  /* the paper's figures are cropped to their ink */
 .figcap { font-size: 0.9375rem; color: var(--ink-2); line-height: 1.5; margin-top: -4px; }
 .figcap b { color: var(--ink); font-weight: 600; }
 .chip { font: 500 0.78rem/1 var(--f-body); padding: 7px 12px; border-radius: 999px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
@@ -90,15 +93,176 @@ footer { margin-top: 88px; border-top: 1px solid var(--rule); padding-block: 26p
 footer b { color: var(--ink); font-family: var(--f-display); }
 
 @media (max-width: 760px) {
-  .card { padding: 12px; }
+  .card { padding: 12px; } .plate.pad { padding: 12px; }
   .nav-links { gap: 16px; } .nav-inner { gap: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } html { scroll-behavior: auto; } }
+/* headline numbers */
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 26px; text-align: center; }
+.stat { display: grid; gap: 8px; align-content: start; }
+.stat .big { font-family: var(--f-display); font-size: clamp(2.5rem, 5.4vw, 3.5rem); font-weight: 700; letter-spacing: -0.035em; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat .what { font-size: 0.9375rem; line-height: 1.4; color: var(--ink-2); max-width: 26ch; margin-inline: auto; }
+.stats-note { text-align: center; font-size: 0.875rem; color: var(--ink-3); margin-top: 6px; }
+
+/* animated and interactive figures: a white stage inside the gray card, rows of a label and a track */
+.demo { display: grid; gap: 14px; }
+.demo-top { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
+.demo-cap { font-size: 0.875rem; line-height: 1.5; color: var(--ink-2); min-height: 1.5em; }
+.demo-cap b { font-weight: 600; color: var(--ink); }
+.stage { position: relative; background: var(--bg); border-radius: 12px; padding: 22px 24px; display: grid; gap: 14px; }
+.st-row { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 16px; align-items: center; }
+.st-lab { font-size: 0.8125rem; line-height: 1.3; color: var(--ink-3); text-align: right; }
+.st-lab b { display: block; font-size: 0.875rem; font-weight: 600; color: var(--ink); }
+.st-track { display: flex; gap: 2px; align-items: flex-end; }
+.st-track > i { flex: 1 1 0; min-width: 0; height: 30px; border-radius: 3px; background: #e4e4e4; transition: background-color .35s; }
+.st-track > i.gap { flex: 0 0 8px; background: none; }
+.st-track > i.wide { flex: 2 1 0; }
+.st-track > i.none { background: none; }
+.st-track > i.sp { flex: 0.55 1 0; background: none; }
+.st-track > i.local { background: #5a8fd8; }
+.st-track > i.sel { background: #f2a23a; }
+.st-track > i.draft { background: #2c4a8c; }
+.st-track > i.slot { background: none; box-shadow: inset 0 0 0 1.5px var(--rule); transition: none; }  /* a landing page fills its slot at once */
+.st-track > i.slot.full { background: #f2a23a; box-shadow: none; }
+.st-track > i.draft.pulse { animation: st-pulse .9s ease 2; }
+@keyframes st-pulse { 50% { background: #6f8fd0; } }
+.st-bars > i { height: 56px; background: none; display: flex; align-items: flex-end; border-radius: 0; }
+.st-bars u { display: block; width: 100%; height: 0; border-radius: 2px 2px 0 0; background: #bfe3df; transition: height .6s cubic-bezier(.2, .7, .2, 1), background-color .3s; }
+.st-bars i.top u { background: #3f9e9a; }
+.fly { position: absolute; z-index: 2; border-radius: 3px; background: #f2a23a; transition: transform .7s cubic-bezier(.3, .1, .2, 1); }
+.keys { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.8125rem; color: var(--ink-2); }
+.keys span { display: inline-flex; align-items: center; gap: 7px; }
+.keys i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+
+/* Figure 1: a draft and its verification, token by token */
+.vf-line { display: flex; flex-wrap: wrap; gap: 5px; align-items: flex-end; }
+.tkn { display: inline-block; box-sizing: border-box; text-align: center; white-space: nowrap; font: 500 0.8125rem/1 var(--f-mono); padding: 7px 9px; border-radius: 7px; background: var(--surface); color: var(--ink); }
+.tkn.far { white-space: normal; text-align: left; line-height: 1.35; padding: 5.5px 9px; background: none; border: 1.5px dashed var(--rule); color: var(--ink-3); transition: border-color .3s, background-color .3s, color .3s; }
+.tkn.far.sel { border: 1.5px solid #f2a23a; background: #fdf1de; color: var(--ink); }
+.vf-note { align-self: center; margin-left: 6px; font-size: 0.8125rem; color: var(--ink-3); }
+.vf-cell { display: grid; justify-items: center; gap: 3px; }
+.vf-cell .tkn { opacity: 0; transform: translateY(4px); transition: opacity .25s, transform .25s, background-color .3s, color .3s; }
+.vf-cell.in .tkn { opacity: 1; transform: none; }
+.vf-cell.d .tkn { background: #2c4a8c; color: #ffffff; }
+.vf-cell.d.cut .tkn { opacity: 0.3; text-decoration: line-through; }
+.vf-cell.t.no .tkn { background: #55617f; color: #ffffff; }
+.vf-cell.t.void .tkn { opacity: 0.35; }
+.vf-cell .mark { height: 16px; font: 700 0.8125rem/16px var(--f-body); font-style: normal; opacity: 0; transition: opacity .2s; }
+.vf-cell.marked .mark { opacity: 1; }
+.vf-cell.ok .mark, .vf-ok { color: #2a7f7b; }
+.vf-cell.no .mark, .vf-no { color: var(--accent); }
+.vf-pass { height: 4px; max-width: 320px; margin-bottom: 6px; border-radius: 2px; background: var(--surface); overflow: hidden; }
+.vf-pass u { display: block; width: 0; height: 100%; background: #7c88a6; }
+.vf-result { min-height: 1.5em; font-size: 0.9375rem; font-weight: 600; color: var(--ink); }
+/* Figure 3. Each schedule lane is a clock: the target's layers, then the next draft; the scan and the fetch are drawn where they happen */
+.tk { position: relative; height: 26px; }
+.tk.two { height: 50px; }
+.tk-layers { position: absolute; left: 0; top: 0; height: 26px; display: flex; }
+.tk-layers i { position: relative; flex: 1 1 0; min-width: 0; background: #e6e8ef; overflow: hidden; }
+.tk-layers i + i::after { content: ""; position: absolute; z-index: 1; inset: 0 auto 0 0; width: 1px; background: rgb(255 255 255 / 40%); }  /* a faint line between layers, so the lane's label stays readable */
+.tk-layers i:first-child { border-radius: 5px 0 0 5px; }
+.tk-layers i:last-child { border-radius: 0 5px 5px 0; }
+.tk-layers u { position: absolute; inset: 0 auto 0 0; width: 0; background: #7c88a6; }
+.tk-layers i.score u { background: #2a7f7b; }
+.tk-layers i.rest { background: #f0f1f5; }
+.tk-layers i.rest u { background: #c3c9d8; }
+.tk-name { position: absolute; top: 0; height: 26px; overflow: hidden; white-space: nowrap; text-align: center; font: 500 0.75rem/26px var(--f-body); color: var(--ink-2); pointer-events: none; }
+.tk-name.w { color: #ffffff; clip-path: inset(0 100% 0 0); }
+.tk-chip { position: absolute; top: 0; height: 26px; box-sizing: border-box; border-left: 2px solid var(--bg); border-radius: 5px; overflow: hidden; white-space: nowrap; text-align: center; font: 500 0.75rem/26px var(--f-body); color: #ffffff; clip-path: inset(0 100% 0 0); }
+.tk-chip.scan { background: #3f9e9a; }
+.tk-chip.fetch { background: #f2a23a; color: var(--ink); }
+.tk-chip.draft { background: #2c4a8c; }
+.tk-chip.sub { top: 29px; height: 21px; line-height: 21px; }
+.tk-chip.gain { border: 1.5px dashed var(--ink-3); line-height: 23px; font-style: italic; color: var(--ink-2); }
+.tk-head { position: absolute; top: -3px; bottom: -3px; left: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); opacity: 0.45; }
+.tier { display: grid; gap: 10px; padding: 12px 14px 14px; border: 1.5px solid var(--rule); border-radius: 12px; }
+.tier-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 0.8125rem; color: var(--ink-3); }
+.tier-head svg { width: 19px; height: 19px; flex: none; color: var(--ink); }
+.tier-head b { font-size: 0.875rem; font-weight: 600; color: var(--ink); }
+.tier-link { display: flex; justify-content: center; flex-wrap: wrap; gap: 2px 30px; margin: -5px 0; font-size: 0.75rem; color: var(--ink-3); }
+.tier-link span { display: inline-flex; align-items: center; gap: 6px; transition: color .25s; }
+.tier-link svg { width: 11px; height: 13px; flex: none; }
+.tier-link span.on { color: var(--ink); font-weight: 600; }
+.fly.new { background: #5a8fd8; }
+.st-track > i.fill { flex: 15.8 1 0; background: none; }
+.st-track > i.tok { flex: 0.55 1 0; background: none; box-shadow: inset 0 0 0 1.5px var(--rule); transition: background-color .25s; }
+.st-track > i.tok.check { box-shadow: inset 0 0 0 1.5px #2c4a8c; }
+.st-track > i.tok.on { background: #2c4a8c; box-shadow: none; }
+.st-track > i.slot.out { opacity: 0.25; }
+.demo-top .seg, .demo-top .demo-cap { flex: 1; }
+/* line charts drawn in the page (Figures 5 and 6): two panels, recessive axes, a tooltip on the nearest point */
+.plots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 30px; }
+.plots.one { grid-template-columns: minmax(0, 600px); justify-content: center; }
+.plot { position: relative; min-width: 0; }
+.plot-title { font-size: 0.875rem; font-weight: 600; margin-bottom: 4px; }
+.plot-title span { font-weight: 400; color: var(--ink-3); }
+.plot svg { display: block; overflow: visible; font: 12px var(--f-body); }
+.plot .grid { stroke: #ececf0; stroke-width: 1; }
+.plot .axis { stroke: var(--ink-3); stroke-width: 1; }
+.plot .tick { fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.plot .lab { fill: var(--ink-2); }
+.plot .note { fill: var(--ink); font-weight: 600; }
+.plot .ref { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 3; }
+.plot .guide { stroke: var(--ink-3); stroke-width: 1; }
+.plot .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .dot { stroke: var(--bg); stroke-width: 1.5; }
+.plot .dot.hollow { fill: var(--bg); stroke: var(--ink); stroke-width: 1.8; }
+.plot .dot.hot { stroke: var(--ink); stroke-width: 2; }
+.plot-tip { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 12px)); padding: 6px 9px; border-radius: 8px; background: var(--ink); color: #ffffff; font-size: 0.75rem; line-height: 1.45; white-space: nowrap; opacity: 0; transition: opacity .12s; }
+.plot-tip b { font-weight: 600; }
+.keys i.dash { background: none !important; height: 0; width: 16px; border-top: 2px dashed var(--ink); border-radius: 0; }
+.multi { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 14px; }
+.tgt { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.tgt .plot-title { font-size: 0.8125rem; margin: 0; }
+.multi-x { text-align: center; font-size: 0.75rem; color: var(--ink-2); margin-top: -4px; }
+.plot .win { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 5 3; }
+.keys i.dash.soft { border-top-color: var(--ink-3); }
+.keys i.dots { background: none; height: 0; width: 16px; border-top: 2px dotted var(--ink-3); border-radius: 0; }
+@media (max-width: 900px) { .multi { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .multi { grid-template-columns: minmax(0, 1fr); }
+  .tgt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tgt .plot-title { grid-column: 1 / -1; }
+}
+/* bar explorers: a row per method, values at the bar ends, a choice above */
+.segs { display: grid; gap: 8px; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.8125rem; color: var(--ink-3); }
+.seg-opts { display: inline-flex; flex-wrap: wrap; padding: 2px; border-radius: 999px; background: #e8e8ed; }
+.seg button { font: 500 0.78rem/1 var(--f-body); padding: 7px 12px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+.seg button:disabled { opacity: 0.35; cursor: default; }
+.bx-row { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 16px; align-items: center; }
+.bx-bars { display: grid; gap: 2px; }
+.bx-bar { display: flex; align-items: center; gap: 8px; height: 18px; font-size: 0.8125rem; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.bx-bar i { flex: none; height: 14px; width: calc((100% - 128px) * var(--f, 0)); min-width: 2px; border-radius: 0 4px 4px 0; background: #5a8fd8; transition: width .55s cubic-bezier(.2, .7, .2, 1); }
+.bx-bar.ours i { background: #f2a23a; }  /* window blue, HiDraft orange, as in the paper's figures */
+.bx-bar.ours b { color: var(--ink); font-weight: 600; }
+.bx-bar b { font-weight: 400; white-space: nowrap; }
+.bx-bar em { font-style: normal; font-weight: 400; color: var(--ink-3); margin-left: 3px; }
+.bx-row.total { border-top: 1px solid var(--rule); padding-top: 12px; }
+details.fold { font-size: 0.9375rem; }
+details.fold summary { cursor: pointer; color: var(--ink-2); width: fit-content; }
+details.fold summary:hover { color: var(--ink); }
+@media (max-width: 760px) {
+  .stats, .plots { grid-template-columns: minmax(0, 1fr); }
+  .demo-top { flex-wrap: wrap; }
+  .demo-cap { min-height: 4.5em; }  /* room for three lines, so the figure does not jump */
+  .tk-chip, .tk-name { font-size: 0.625rem; letter-spacing: -0.02em; }
+  .tk-chip { border-left-width: 1px; }
+  .stage { padding: 14px; }
+  .st-row, .bx-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .st-lab { text-align: left; }
+  .st-lab b { display: inline; margin-right: 6px; }
+}
 /*__SIDE_CSS__*/
 table.acc { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 0.92rem; margin: 10px 0 6px; }
 table.acc th { font: 600 0.8rem var(--f-body); color: var(--ink-3); text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
 table.acc td { padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--rule); }
 table.acc td:first-child, table.acc th:first-child { text-align: left; }
+table.acc th[colspan] { text-align: center; }
+.tablewrap { overflow-x: auto; }  /* wide tables scroll inside the column on a phone */
+.tablewrap table.acc { min-width: 560px; }
 </style>
 
 <nav class="nav" aria-label="Site">
@@ -111,125 +275,217 @@ table.acc td:first-child, table.acc th:first-child { text-align: left; }
 <!--__SIDEBAR__-->
 <div class="wrap" id="top">
   <header class="hero">
-    <h1>HiDraft: Plug-and-Play Patch for Enhancing Existing Draft Models on Long Context</h1>
+    <h1>HiDraft: Long Context Speculative Decoding with Hierarchical Drafter KV</h1>
     <p class="postdate" data-published="2026-11-30">Blog · November 2026 · updated December 2026</p>
-    <p class="authors">Po-Shen Chen<sup>*</sup>, Brian J Chan<sup>*</sup>, Chi-Chih Chang, Yahya Emara, Kai-Chiang Wu, Mohamed Abdelfattah</p>
-    <p class="affil">Cornell University, National Yang Ming Chiao Tung University · <sup>*</sup>Equal contribution</p>
+    <p class="authors">Po-Shen Chen<sup>1*</sup>, Brian J Chan<sup>1,2*</sup>, Chi-Chih Chang<sup>2*</sup>, Yahya Emara<sup>2</sup>, Hen-Hsen Huang<sup>3</sup>, Mohamed Abdelfattah<sup>2</sup>, Kai-Chiang Wu<sup>1</sup></p>
+    <p class="affil"><sup>1</sup>National Yang Ming Chiao Tung University · <sup>2</sup>Cornell University · <sup>3</sup>Institute of Information Science, Academia Sinica · <sup>*</sup>Equal contribution</p>
     <div class="links">
+      <a class="btn" href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>
+        Paper (PDF)</a>
+      <a class="btn" href="https://github.com/sharar-project/HiDraft" target="_blank" rel="noopener" title="The repository has the paper; the code is coming soon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
+        Code (soon)</a>
       <a class="btn" href="#bibtex">BibTeX</a>
     </div>
   </header>
 
   <section id="intro">
-    <h2>Intro</h2>
-    <p>We introduce HiDraft, a plug-and-play patch for existing drafters. It is:</p>
-    <ul class="list">
-      <li><b>Lossless.</b> The target still verifies every drafted token, so the output is exactly the target's own.</li>
-      <li><b>Training-free.</b> No new drafter and no fine-tuning: existing EAGLE-3, DFlash and DFlash2 checkpoints work as they are.</li>
-    </ul>
-    <p>The gains are large. Accepted length rises by up to <b>2.5×</b> (EAGLE-3 on MRCR at 128K, 1.07 → 2.67), and DFlash2 on Qwen3.8-27B goes from 4.08 to 6.82 on MRCR at 256K. End to end, HiDraft speeds up lossless decoding by up to <b>2.1×</b> (+108.2%, Qwen3.8-27B on MRCR at 64K context).</p>
-  </section>
-
-  <section id="background">
-    <h2>What is Speculative Decoding</h2>
-    <p>In speculative decoding, a small drafter proposes the next few tokens, and the target model checks them all in one forward pass, keeping those that match its own output, so output quality is unchanged. One decoding step is drafting (one DFlash2 forward pass, or a chain of 7 EAGLE-3 passes in our runs) plus one target forward pass. We measure accepted length: the tokens kept per step (accepted drafts + 1). Popular drafters such as EAGLE-3<sup><a href="#r1">1</a></sup> and the latest DFlash2<sup><a href="#r2">2</a></sup> deliver promising speedups over autoregressive decoding.</p>
+    <h2>Overview</h2>
+    <p>Speculative decoding drafters have moved to sliding-window attention to bound their KV memory and drafting time at long context. A drafter that reads only its newest 2,048 tokens stays small and fast at any context length, but it cannot read distant context, and its acceptance length falls by up to 43% at 256K tokens.</p>
+    <p>HiDraft is a training-free, lossless method that gives a sliding-window drafter distant context at the memory and drafting time of its window. In every verification pass, the target's attention selects the pages of distant context that the drafter reads next, and a hierarchical drafter KV keeps the unselected pages in host DRAM.</p>
+    <div class="stats">
+      <div class="stat"><div class="big">4.04×</div><div class="what">mean decode speedup of DFlash2 over the target, up from 2.82× with its window</div></div>
+      <div class="stat"><div class="big">2.6×</div><div class="what">faster than the sliding window, at most</div></div>
+      <div class="stat"><div class="big">2.2×</div><div class="what">more concurrent requests than GPU-resident selection</div></div>
+    </div>
+    <p class="stats-note">Measured in SGLang on H100 GPUs. In Hibana on a single DGX Spark, Inkling-2-Mini decodes up to 61% faster.</p>
   </section>
 
   <section id="challenge">
-    <h2>Existing Challenge: Drafters' Accepted Length Drops at Long Context</h2>
-    <p>Drafter’s quality can degrade on long context, below are three case studies. We first evaluate the EAGLE-3 drafter <code>lmsys/sglang-EAGLE3-LLaMA3.1-Instruct-8B</code> for Llama-3.1-8B-Instruct at different context lengths. Its RULER<sup><a href="#r4">4</a></sup> accepted length falls from 2.87 to 1.08: almost no drafted token is accepted.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig1a.png}}" alt="EAGLE-3 on Llama-3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 1a.</b> EAGLE-3 on Llama-3.1-8B-Instruct: accepted length vs context length. Hollow markers: fewer than 10 requests.</p>
-    <p>Next we look at DFlash2 with Qwen3.8-27B and Qwen3.8-Flash-Next, both Inco AI checkpoints, whose layers all use sliding-window attention. They do well up to their 2,048-token window, then also lose accepted length, though less than EAGLE-3: on RULER, accepted length falls from 5.17 (Flash-Next) and 5.32 (27B) to 3.64 and 3.28.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig1b.png}}" alt="DFlash2 on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 1b.</b> DFlash2 on Qwen3.8-Flash-Next and Qwen3.8-27B: accepted length vs context length. Hollow markers: fewer than 10 requests.</p>
-    <p>Last, we look at the original DFlash<sup><a href="#r5">5</a></sup> drafter for Qwen3.6-27B (<code>z-lab/Qwen3.6-27B-DFlash</code>). Four of its five layers read only the last 2,048 tokens, but its last layer attends to the whole KV cache, with positions up to 262,144. It drops anyway: on RULER from 7.51 to 3.34, and on MRCR<sup><a href="#r6">6</a></sup> from 11.03 to 3.99.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig1c.png}}" alt="z-lab DFlash on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 1c.</b> z-lab DFlash on Qwen3.6-27B: accepted length vs context length. Hollow markers: fewer than 10 requests.</p>
-    <p>The three drafters handle far tokens in different ways, and all three lose accepted length:</p>
-    <ol class="list">
-      <li>Full-KV layers read every token, but their attention gets spread through the long context.</li>
-      <li>Sliding-window layers read only the last 2,048 tokens, so they never see older ones.</li>
-    </ol>
-    <p>Tencent's DFly2<sup><a href="#r7">7</a></sup> also targets this drop. It trains a new drafter that reads the target's KV at the tokens the target's sparse-attention indexer picks, so it needs training and a target with such an indexer. Our work, HiDraft, needs neither.</p>
+    <h2>Sliding windows at long context</h2>
+    <p>In speculative decoding, a small drafter proposes several tokens and the target verifies them in one forward pass, which preserves the target's output (Figure 1). The speedup grows with the acceptance length: the number of tokens kept per step.</p>
+    <div class="card demo" id="demo-verify">
+      <div class="demo-top">
+        <div class="seg" role="group" aria-label="What the drafter reads"><span>The drafter reads</span><span class="seg-opts"><button type="button" data-read="win" aria-pressed="true">its 2K window</button><button type="button" data-read="hd" aria-pressed="false">the pages the target selects</button></span></div>
+        <button class="chip" type="button" id="vf-play">Pause</button>
+      </div>
+      <p class="demo-cap" id="vf-cap" aria-live="polite">The drafter proposes the next 7 tokens at once.</p>
+      <div class="stage" id="vf-stage">
+        <div class="st-row"><p class="st-lab"><b>Far page</b>180K tokens back</p><div class="vf-line"><span class="tkn far unread" id="vf-far">… the special magic number for atlas is 7419 …</span><span class="vf-note" id="vf-farnote">outside the window, not read</span></div></div>
+        <div class="st-row"><p class="st-lab"><b>Text so far</b>the newest tokens</p><div class="vf-line"><span class="tkn">…</span><span class="tkn">number</span><span class="tkn">for</span><span class="tkn">atlas</span><span class="tkn">is</span></div></div>
+        <div class="st-row"><p class="st-lab"><b>Drafter</b>proposes 7 tokens at once</p><div class="vf-line" id="vf-draft"></div></div>
+        <div class="st-row"><p class="st-lab"><b>Target</b>one verification pass</p><div><div class="vf-pass"><u></u></div><div class="vf-line" id="vf-target"></div></div></div>
+        <div class="st-row"><p class="st-lab"></p><p class="vf-result" id="vf-result"></p></div>
+      </div>
+      <div class="keys"><span><i style="background:#2c4a8c"></i>drafted token</span><span><i style="background:#55617f"></i>the target's own token, kept</span><span><b class="vf-ok">✓</b>matches the target</span><span><b class="vf-no">✗</b>first mismatch: the rest is dropped</span></div>
+    </div>
+    <p class="figcap"><b>Figure 1.</b> One step of speculative decoding on a retrieval prompt (illustrative text). The drafter proposes a block of tokens; the target verifies them in one forward pass, keeps them up to the first mismatch, and contributes its own token at that position. A drafter that cannot read the far page gets the number wrong, and the step keeps one token instead of six.</p>
+    <p>A drafter is a small model of its own, so it keeps its own KV cache, the <b>drafter KV</b>, for the context it reads, next to the target's KV cache on the same GPU. For a full-attention drafter this cache grows with the context. Recent drafters such as EAGLE-4<sup><a href="#r2">2</a></sup>, Windowed-MTP<sup><a href="#r3">3</a></sup> and DFlash2<sup><a href="#r4">4</a></sup> therefore attend only to a sliding window of the newest tokens, which fixes the size of the drafter KV. The cost is acceptance length: once the context that the next tokens depend on leaves the window, drafted tokens are rejected earlier. Across five targets, DFlash2 loses 20–38% of its acceptance length on RULER<sup><a href="#r5">5</a></sup> and 15–43% on MRCR<sup><a href="#r6">6</a></sup> by 256K tokens (Figure 2).</p>
+    <div class="card demo" id="plot-accept">
+      <div class="stage multi"></div>
+      <p class="multi-x">Context length (tokens)</p>
+      <div class="keys"><span><i style="background:#5a8fd8"></i>native drafter, 2K window</span><span><i style="background:#f2a23a"></i>with selection</span><span><i class="dots"></i>short-context level</span><span><i class="dash soft"></i>2K window</span></div>
+      <noscript><div class="plate pad"><img src="{{IMG:hidraft-accept-drop.png}}" alt="Acceptance length of DFlash2 against context length on RULER and MRCR for five targets, with its sliding window and with selected far pages" width="2122" height="998"></div></noscript>
+    </div>
+    <p class="figcap"><b>Figure 2.</b> Acceptance length of DFlash2 against context length on five targets, on RULER and MRCR. Blue: the native drafter with its 2K sliding window, labelled with its decline at 256K relative to the dotted short-context level (2K on RULER, 8K on MRCR). Orange: the same read budget, filled with selected far pages.</p>
   </section>
 
   <section id="method">
-    <h2>Plug and Play Fix: HiDraft</h2>
-    <p>We propose HiDraft, a simple, training-free method that recovers the accepted length of existing drafters at long context. The key technique is <b>token selection</b><sup><a href="#r8">8</a></sup>. For full-KV layers, HiDraft selects important tokens to focus attention on relevant information rather than spreading it across the entire context. For sliding-window layers, it provides access to crucial tokens beyond their local window, recovering otherwise inaccessible information.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig2.png}}" alt="What the drafter reads over three decoding steps: full KV, sliding window, and HiDraft" width="4103" height="1405" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 2.</b> What the drafter reads over three decoding steps. (c) HiDraft uses the target's attention to pick the pages the next draft pass reads; the local window shrinks to the newest 512 tokens, so the budget stays 2,048.</p>
-    <p>HiDraft keeps the drafter's 2,048-token budget and changes what fills it. The local window shrinks to the newest 512 tokens, and far pages of 64 tokens (up to 24 of them) fill the other 1,535 slots, placed just before it. Every distance the drafter sees stays under 2,048, so no retraining is needed. Decoding stays lossless: the target verifies every drafted token, so the output is exactly the target's own. Selection only changes how many drafted tokens are accepted, at the cost of one scan per step.</p>
-    <h3>Which far pages?</h3>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig3.png}}" alt="One step: the target&#x27;s queries score every page, the best pages are selected, and they are placed before the newest tokens" width="3916" height="1783" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 3.</b> How the pages are chosen. Rounded boxes are models (the target's layers, the draft model); square cells are KV pages. The scoring starts while the target is still in its forward pass: ① the middle layer's queries for the last 8 tokens score every page over that layer's cached keys; ② the highest-scoring pages are kept, best first, until 1,535 tokens are filled (the newest 512 tokens, the local window, cannot be picked); ③ the draft model's own KV of the picked pages is placed just before the local window, and the draft model reads both: at most 2,047 context tokens.</p>
-    <p>HiDraft gives the drafter sparse attention: the newest 512 tokens plus the KV pages the target cares most about. Every decoding step does three things (Figure 3):</p>
-    <p><b>① Estimate.</b> Target pass \(n\), the pass that verifies step \(n\)'s drafts, attends over the whole context. At one full-attention layer in the middle of the target we keep the queries of the last 8 committed tokens, \(\mathcal{Q}_n\). One scan compares them with that layer's cached keys, \(\mathcal{K}\), and gives each far page \(b\) a score:</p>
-    <div class="math">\[ s_b = \sum_{q \in \mathcal{Q}_n} \sum_{j \in b} \operatorname{softmax}_{j \in \mathcal{K},\ j \le \mathrm{pos}(q)}\!\left(\frac{q^\top k_j}{\sqrt{d}}\right) \]</div>
-    <p><b>② Select.</b> Take the pages in order of \(s_b\), best first, until 1,535 tokens are filled.</p>
-    <p><b>③ Place.</b> Draft pass \(n+1\) reads those pages, in position order, just before the newest 512 tokens. The pages take the positions right before those tokens, so each page keeps its inner distances. Every drafter layer reads the same pages.</p>
-    <p>In words, \(s_b\) is the attention the target's newest queries pay to page \(b\). The symbols:</p>
-    <ul class="list">
-      <li>\(\mathcal{Q}_n\): the queries of the last 8 committed tokens after target pass \(n\), at one full-attention layer in the middle of the target, over all of its heads.</li>
-      <li>\(\mathcal{K}\): that layer's cached keys for the whole context, read in place from the target's KV cache. Each query is compared with the keys at or before its own position. \(d\) is the head size.</li>
-      <li>\(b\): a far page, 64 consecutive tokens that lie before the newest 512. The newest tokens count in the softmax but are never picked.</li>
-      <li>\(q\) and \(k\) are the ones the target attends with, RoPE included, so \(s_b\) follows the target's own attention at that layer.</li>
-    </ul>
-    <p><b>What does the scan cost?</b> The scan scores at most 8 queries per request (the last 8 committed tokens) against the middle layer's cached keys, and sums the scores per page of 64 tokens. Run alone, this costs about 1% of a decoding step: for one request on Inkling-2-Mini, 0.2 ms at 16K context and 0.9 ms at 128K, against a step of about 61 ms. In serving, we overlap the scan with the verify pass on a second GPU stream. With the scan, the pick and the page loads all included, a step with HiDraft is only 0.3 to 0.7 ms longer than a sliding-window step on RULER and MRCR. With four long requests at once the scan takes 4.9 ms, still inside the verify pass.</p>
-    <h3>Accepted length results</h3>
-    <p><b>EAGLE-3 (full-KV drafter).</b> At 128K, accepted length rises from 1.08 to 1.76 on RULER and 1.07 to 2.67 on MRCR.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig4.png}}" alt="EAGLE-3 on Llama-3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 6.</b> EAGLE-3 on Llama-3.1-8B-Instruct: native (dashed) vs selection (solid).</p>
-    <p><b>DFlash2 (sliding-window drafter).</b> Selection recovers most of the drop on RULER and MRCR: at 256K, RULER accepted length rises from 3.64 to 4.81 (Flash-Next) and 3.28 to 5.03 (27B), MRCR from 3.61 to 5.11 and 4.08 to 6.82.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig5.png}}" alt="DFlash2 on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 7.</b> DFlash2 on Qwen3.8-Flash-Next and Qwen3.8-27B: accepted length vs context length, native (dashed) vs HiDraft (solid). Accepted length = accepted drafts + 1 per verify step, at most 8 (the block size).</p>
-    <p><b>DFlash (hybrid drafter).</b> The z-lab DFlash drafter for Qwen3.6-27B (<code>z-lab/Qwen3.6-27B-DFlash</code>) is not limited to a window: its last layer attends to the whole KV cache, with positions up to 262,144. It still loses accepted length at long context. Selection on every drafter layer, the full-attention one included, raises accepted length. Reading the full KV does not recover the drop: keeping the last layer's full read and selecting in the window layers only gives less at 256K (RULER 5.02, MRCR 5.95).</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig5b.png}}" alt="z-lab DFlash on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 7b.</b> z-lab DFlash on Qwen3.6-27B (full-attention last layer, positions up to 262K): accepted length vs context length, native (dashed) vs HiDraft on every layer (solid) and on the window layers only. Accepted length is at most 16 (the block size).</p>
-    <h3>System optimizations</h3>
-    <p>Token selection requires access to the drafter's full KV cache, introducing additional memory overhead for sliding-window drafters. We introduce two optimizations that keep HiDraft cheap in memory and in time: the drafter's full KV is parked on the SSD, and the scan and the page loads run concurrently with the target's verify pass.</p>
-    <p><b>Parking the drafter's KV on the SSD.</b> The drafter reads its own KV, so it needs KV for any page the target may pick, anywhere in the context. But the scan reads the target's keys, not the drafter's, so the drafter's far KV is only needed for the pages that are picked, and it does not have to sit in GPU memory. Every 64-token page of drafter KV is written to the SSD in the background as it is produced, and a small KV cache pool on the GPU, paged like the target's, holds only what drafts read: the newest tokens and the picked pages. A page table per request tells the draft model which pages to read, and in what order (Figure 4). Pages are keyed by a hash of the tokens up to them, so a shared prefix is stored once, a conversation that resumes finds its history, and the pages survive a restart. In memory a request keeps only what its drafts read, about as many tokens as the original sliding window, whatever the context length: on Inkling-2-Mini at four requests the drafter takes 2.25 GiB with HiDraft, against 2.22 GiB with the sliding window.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig-store.png}}" alt="Where the draft model&#x27;s KV lives: a request&#x27;s page table points into a KV pool on the GPU, both feed the draft model, and every page is parked on the SSD" width="4131" height="1541" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 4.</b> Where the draft model's KV lives. We store all of the draft model's KV on the SSD, and keep a KV pool on the GPU for the pages it will read. A page table per request points at the pages its drafts read, in read order, and the draft model reads them from the pool in place, with no copy. ① Each full page is written to the SSD in the background; ② the picked pages are loaded back into the KV pool on the GPU in the background, while the target is still verifying.</p>
-    <p><b>A concurrent stream for the scan, asynchronous loading for the pages.</b> The queries come from a middle layer of the target, so the pick does not have to wait for the verify pass to finish (Figure 3). As soon as that layer has run, the scan starts on a second CUDA stream while the remaining layers keep running on the first. Picked pages that are not in the KV cache pool are then loaded from the SSD asynchronously, on I/O threads beside the engine: a draft never waits for them, and keeps its previous pick if a page is late. On Inkling-2-Mini the middle layer is reached 36.9 ms into the 61.4 ms verify pass. The scan then takes 1.5 ms and the loads another 5.2 ms on average (11.7 ms at the 95th percentile), so the pages are in memory 17.7 ms before the pass ends, well before the next draft needs them (Figure 5).</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig-step.png}}" alt="One decoding step on Inkling-2-Mini, to scale: the scan starts on a second GPU stream when the target&#x27;s middle layer has run, and CPU threads load the picked pages before the verify pass ends" width="4409" height="1166" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 5.</b> One decoding step on Inkling-2-Mini, to scale (means over 2,947 steps, one request, lossless). The scan starts on a second GPU stream when the target's middle layer has run; CPU I/O threads then load the picked pages from the SSD, finishing 17.7 ms before the verify pass ends (whisker: 95th percentile).</p>
-    <h3>Decode speedup</h3>
-    <p>We built HiDraft into Sharar, our inference engine, and measured end-to-end decode speed on one NVIDIA GB10 (DGX Spark). Verification is lossless and greedy, thinking is off unless noted, and requests run one at a time. Decode tok/s excludes prefill: tokens generated after the first, divided by the time from the first token to the last.</p>
-    <p><b>Long-context retrieval: RULER v2 and MRCR v2.</b> Both benchmarks hide what the model needs far back in a long context. RULER v2 is a suite of synthetic tasks (finding needles in filler text, tracing variables, aggregating and answering questions over the context). MRCR v2 places several similar requests in a long multi-turn conversation and asks the model to repeat one specific earlier reply. A drafter limited to its last 2,048 tokens cannot see these far spans, so this is where HiDraft should help most. We ran 36 RULER prompts and 20 MRCR prompts (2 needles) at 32K and at 64K context, on Qwen3.8-27B, Qwen3.8-Flash-Next and Inkling-2-Mini with their DFlash2 drafters.</p>
-    <p>HiDraft speeds up decode on all three models (Figures 8 and 9). Qwen3.8-27B roughly doubles: +87.5% at 32K and +107.4% at 64K on RULER, and +84.2% and +108.2% on MRCR. Qwen3.8-Flash-Next gains +58.7% and +67.5% on RULER, and +49.9% and +63.3% on MRCR. Inkling-2-Mini gains +55.0% and +43.4% on RULER, and +61.5% and +59.5% on MRCR. The gain comes from accepted length, which on RULER at 32K rises from 4.83 to 9.13 (Qwen3.8-27B), 4.19 to 6.55 (Qwen3.8-Flash-Next) and 3.82 to 5.96 (Inkling-2-Mini), while the time per decoding step stays within about 1 ms of the sliding window's.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig6.png}}" alt="Lossless decode speed on RULER v2 at 32K and 64K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 8.</b> Lossless decode speed on RULER v2 at 32K and 64K context, selection off vs on (36 prompts each, one request at a time, greedy, thinking off; prefill excluded).</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig7.png}}" alt="Lossless decode speed on MRCR v2 at 32K and 64K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 9.</b> Lossless decode speed on MRCR v2 (2 needles) at 32K and 64K context, selection off vs on (20 prompts each, one request at a time, greedy, thinking off; prefill excluded).</p>
-    <p><b>Everyday prompts: SPEED-Bench.</b> We also measure the low-entropy prompts of SPEED-Bench<sup><a href="#r9">9</a></sup> (Throughput split) at 16K context on the same three models, with thinking off and on (Figure 10). With thinking off, HiDraft speeds up decode by +25.6% to +65.9%; Qwen3.8-27B gains the most, as its accepted length rises from 4.37 to 7.26. With thinking on, the gains are +12.1% to +43.3%.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig8.png}}" alt="Lossless decode speed on SPEED-Bench (Throughput split, low-entropy prompts) at 16K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 10.</b> Lossless decode speed on SPEED-Bench (Throughput split, low-entropy prompts) at 16K context, selection off vs on, with thinking off (left) and on (right). 16 requests, one at a time, greedy; prefill excluded.</p>
+    <h2>Target-guided page selection</h2>
+    <p>A drafter does not need to read more context, only the right part of it, and the target already identifies this part, because it attends over the whole context in every verification pass. HiDraft keeps the drafter's 2,048-token budget and changes what fills it (Figure 3).</p>
+    <div class="card demo" id="demo-select">
+      <div class="demo-top">
+        <p class="demo-cap" id="sl-cap" aria-live="polite">The target verifies the last draft and attends over the whole context.</p>
+        <button class="chip" type="button" id="sl-play">Pause</button>
+      </div>
+      <div class="stage" id="sl-stage">
+        <div class="st-row"><p class="st-lab"><b>Target attention</b>at a middle layer, while it verifies</p><div class="st-track st-bars" data-t="bars"></div></div>
+        <div class="st-row"><p class="st-lab"><b>Context</b>one cell is a 64-token page</p><div class="st-track" data-t="ctx"></div></div>
+        <div class="st-row"><p class="st-lab"><b>What the drafter reads</b>as many pages as its window</p><div class="st-track" data-t="read"></div></div>
+      </div>
+      <div class="keys"><span><i style="background:#3f9e9a"></i>target attention</span><span><i style="background:#f2a23a"></i>selected page</span><span><i style="background:#5a8fd8"></i>newest pages (local window)</span><span><i style="background:#e4e4e4"></i>not read</span><span><i style="background:#2c4a8c"></i>draft</span></div>
+      <noscript><div class="plate pad"><img src="{{IMG:hidraft-method.png}}" alt="One decoding step of HiDraft: score every page at a middle layer, select the best, place them before the newest tokens" width="2445" height="843"></div></noscript>
+    </div>
+    <p class="figcap"><b>Figure 3.</b> Target-guided page selection in one decoding step (illustrative: the page counts and scores are not to scale). The target's attention scores every page of older context, the highest-scoring pages are selected, and the drafter reads them directly before its newest tokens. The selection changes from step to step with the target's attention.</p>
+    <ol class="list">
+      <li><b>Estimate.</b> During verification, the queries of the target's last 8 tokens at one middle layer score every 64-token page of older context by the attention they place on it.</li>
+      <li><b>Select.</b> The highest-scoring pages fill the budget, next to a local window of the newest 512 tokens.</li>
+      <li><b>Place.</b> The drafter reads the selected pages directly before its newest tokens, at the positions a window would use, so every distance it sees stays within its trained range.</li>
+    </ol>
+    <p>The selection is repeated in every verification pass. The drafter's weights and the verification rule are unchanged, so HiDraft is training-free and lossless.</p>
+  </section>
+
+  <section id="system">
+    <h2>Hierarchical drafter KV</h2>
+    <p>Selection can pick any earlier page, so it needs the drafter KV for the whole context, not only for the window. Kept on the GPU, that is exactly the memory the window was meant to save. With eight 256K-token requests, DFlash2 holds 0.31 GiB of drafter KV with its 2K window and 40 GiB for the whole context (Figure 4), which crowds out the target's KV cache.</p>
+    <div class="card demo" id="plot-cost">
+      <div class="stage plots one">
+        <div class="plot" data-p="kv"><p class="plot-title">Drafter KV on the GPU <span>eight concurrent requests</span></p></div>
+      </div>
+      <div class="keys"><span><i style="background:#8e5bc0"></i>full KV, the whole context: what selection needs</span><span><i style="background:#5a8fd8"></i>sliding window, the newest 2,048 tokens</span></div>
+    </div>
+    <p class="figcap"><b>Figure 4.</b> The drafter KV that has to be on the GPU, with a sliding window and for the whole context, computed from DFlash2's KV size of 20,480 bytes per token for eight concurrent requests. The window's KV has a fixed size; the full KV grows with every token of context.</p>
+    <p>HiDraft resolves this by keeping the drafter KV in two tiers (Figure 5). Every page of drafter KV is written to a page store in host DRAM as it is produced, and a small paged pool on the GPU holds only the local window and the selected pages. The drafter reads the pool through a page table, so a new selection changes table entries and moves no KV inside the pool. The drafter's GPU memory therefore no longer grows with the context.</p>
+    <div class="card demo" id="demo-step">
+      <div class="demo-top">
+        <p class="demo-cap" id="st-cap" aria-live="polite">The target verifies the last draft, layer by layer.</p>
+        <button class="chip" type="button" id="st-play">Pause</button>
+      </div>
+      <div class="stage" id="st-stage">
+        <div class="st-row"><p class="st-lab"><b>(a) Sequential</b>select, then fetch from host DRAM</p><div class="tk" data-lane="a"></div></div>
+        <div class="st-row"><p class="st-lab"><b>(b) No offload</b>all drafter KV on the GPU</p><div class="tk" data-lane="b"></div></div>
+        <div class="st-row"><p class="st-lab"><b>(c) HiDraft</b>scan and fetch overlap</p><div class="tk two" data-lane="c"></div></div>
+        <div class="tier">
+          <p class="tier-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/></svg><b>GPU memory</b><span>paged KV pool: only the pages the drafter reads</span></p>
+          <div class="st-track" data-t="pool"></div>
+        </div>
+        <p class="tier-link"><span data-link="write"><svg viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 1v11M2 8l4 4 4-4"/></svg>every new page is written down</span><span data-link="fetch"><svg viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 13V2M2 6l4-4 4 4"/></svg>selected pages are fetched up</span></p>
+        <div class="tier">
+          <p class="tier-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="9" rx="1.5"/><path d="M6.5 10v3M10 10v3M13.5 10v3M17 10v3M5 16v2.5M8.5 16v2.5M12 16v2.5M15.5 16v2.5M19 16v2.5"/></svg><b>Host DRAM</b><span>page store: the drafter KV of the whole context (an SSD in Hibana on the DGX Spark)</span></p>
+          <div class="st-track" data-t="store"></div>
+        </div>
+      </div>
+      <div class="keys"><span><i style="background:#7c88a6"></i>target layer, verifying</span><span><i style="background:#2a7f7b"></i>scoring layer</span><span><i style="background:#3f9e9a"></i>scan</span><span><i style="background:#f2a23a"></i>selected page, fetch</span><span><i style="background:#5a8fd8"></i>newest pages</span><span><i style="background:#2c4a8c"></i>draft</span></div>
+    </div>
+    <p class="figcap"><b>Figure 5.</b> The hierarchical drafter KV in one decoding step, with three ways to schedule it (illustrative: page counts and durations are not to scale). Time runs left to right in the lanes. (a) Scoring at the last layer waits for the scan and the fetch. (b) Keeping the full drafter KV on the GPU avoids the fetch, at the cost of the memory in Figure 4. (c) HiDraft scores at a middle layer, so the selected pages move from the page store in host DRAM into the pool on the GPU while the remaining layers verify.</p>
+    <p>Fetching pages from the page store takes time, and scoring at a middle layer hides it. The scores from the middle layer select as well as those from the last layer (on Qwen3.8-27B, an acceptance length of 9.73 against 9.74), and they are available while the rest of the verification pass is still running, which is the time that the scan and the fetch need: lane (c) of Figure 5. With 32 concurrent requests in SGLang<sup><a href="#r7">7</a></sup>, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end. In Hibana, our inference engine for the DGX Spark, the scoring layer of Inkling-2-Mini is reached 36.9 ms into a 61.4 ms verification pass, and the selected pages are in memory 17.7 ms before the pass ends.</p>
+  </section>
+
+  <section id="results">
+    <h2>Results</h2>
+    <p>In SGLang on H100 GPUs, we tested four targets with their DFlash2, DSpark and MTP drafters on eight workloads. Speedups are over the target decoding alone.</p>
+    <div class="card demo" id="demo-speed">
+      <div class="segs"></div>
+      <div class="stage"></div>
+      <div class="keys"><span><i style="background:#5a8fd8"></i>2K sliding window</span><span><i style="background:#f2a23a"></i>with HiDraft, and its gain over the window</span></div>
+      <details class="fold"><summary>Show the means as a table</summary>
+        <div class="tablewrap"><table class="acc">
+          <thead>
+            <tr><th rowspan="2">Target</th><th colspan="2">MTP head</th><th colspan="2">DSpark</th><th colspan="2">DFlash2</th></tr>
+            <tr><th>Window</th><th>+ HiDraft</th><th>Window</th><th>+ HiDraft</th><th>Window</th><th>+ HiDraft</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Qwen3.8-27B</td><td>2.43</td><td>2.92</td><td>3.32</td><td>4.76</td><td>3.44</td><td>5.72</td></tr>
+            <tr><td>Qwen3.8-Flash-Next</td><td>2.21</td><td>2.57</td><td>2.22</td><td>3.52</td><td>2.94</td><td>3.88</td></tr>
+            <tr><td>GLM-5.3-Flash</td><td>1.87</td><td>2.26</td><td>2.10</td><td>2.26</td><td>2.69</td><td>3.42</td></tr>
+            <tr><td>Inkling-2-Mini</td><td>—</td><td>—</td><td>1.74</td><td>2.49</td><td>2.21</td><td>3.12</td></tr>
+            <tr><td><b>Mean</b></td><td><b>2.17</b></td><td><b>2.58</b></td><td><b>2.35</b></td><td><b>3.26</b></td><td><b>2.82</b></td><td><b>4.04</b></td></tr>
+          </tbody>
+        </table></div>
+      </details>
+    </div>
+    <p class="figcap"><b>Figure 6.</b> Decode speedup over the target alone, on each of the eight workloads and their mean. Pick a target and a drafter. For Inkling-2-Mini, DSpark is its built-in drafter, and it has no MTP head.</p>
+    <p><b>Sliding-window drafters.</b> HiDraft accelerates all eleven drafter–target pairs, raising the mean speedup from 2.47× to 3.36×. The gain follows how strongly a workload depends on distant context. On the retrieval and agentic benchmarks RULER v2, MRCR and AgentLongBench, DFlash2 on Qwen3.8-27B rises from 3.01×–3.34× to 6.22×–7.90×, up to 2.6× faster than its window, whereas the shorter SPEED-Bench prompts improve modestly, because most of the relevant context already lies within the window.</p>
+    <p><b>Full-attention drafters.</b> HiDraft also serves as a replacement for full attention (Figure 7). On Qwen3.8-Flash-Next, the speedup of the full-attention DSpark drafter declines beyond 16K tokens; with HiDraft it decodes 45% faster at 256K. EAGLE-3<sup><a href="#r8">8</a></sup> on Llama-3.1-8B, which is slower than the target alone from 8K tokens on, recovers speedups of 1.54×–1.80×.</p>
+    <div class="card demo" id="plot-full">
+      <div class="stage plots">
+        <div class="plot" data-p="eagle3"><p class="plot-title">(a) EAGLE-3 <span>on Llama-3.1-8B</span></p></div>
+        <div class="plot" data-p="dspark"><p class="plot-title">(b) DSpark <span>on Qwen3.8-Flash-Next</span></p></div>
+      </div>
+      <div class="keys"><span><i style="background:#8e5bc0"></i>full attention, as released</span><span><i style="background:#f2a23a"></i>with HiDraft</span></div>
+    </div>
+    <p class="figcap"><b>Figure 7.</b> Decode speedup over the target alone of two full-attention drafters, as released and with HiDraft, against context length on RULER.</p>
+    <p><b>Concurrent serving.</b> HiDraft serves 2.2× more concurrent requests than the same selection with all drafter KV on the GPU. Against the plain window, its peak throughput is 2.3× higher on AgentLongBench and 1.6× higher on LongProc (Figure 8).</p>
+    <div class="card demo" id="plot-serving">
+      <div class="stage plots">
+        <div class="plot" data-p="alb"><p class="plot-title">(a) AgentLongBench</p></div>
+        <div class="plot" data-p="lp"><p class="plot-title">(b) LongProc</p></div>
+      </div>
+      <div class="keys"><span><i style="background:#5a8fd8"></i>DFlash2 (window)</span><span><i class="dash"></i>No offload</span><span><i style="background:#3f9e9a"></i>No overlap</span><span><i style="background:#f2a23a"></i>HiDraft</span></div>
+    </div>
+    <p class="figcap"><b>Figure 8.</b> Total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next, as the number of concurrent requests \(N\) grows along each line. The arrows give HiDraft's gain over the window: in peak throughput at the largest \(N\), and in single-request speed. The shaded band is the gain from overlapping the fetch with verification. "No offload" ends where it runs out of GPU memory.</p>
+    <p>The <a href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">paper</a> has the full setup, an ablation of each part of the selection, and a comparison with refreshing the selection less often.</p>
+
+    <h3>Hibana on a single DGX Spark</h3>
+    <p>The results above are the paper's, measured in SGLang. We also implemented HiDraft in <a href="https://github.com/sharar-project/hibana" target="_blank" rel="noopener">Hibana</a>, the Sharar project's inference engine for the DGX Spark, with the SSD as the page store. <b>This feature has not landed in Sharar yet</b>; the Hibana results below are from a development branch. Inkling-2-Mini with its DFlash2 drafter decodes 43% to 61% faster on the long-context benchmarks RULER v2 and MRCR v2, and 36% to 43% faster on 16K SPEED-Bench prompts, with unchanged output (Figure 9).</p>
+    <div class="card demo" id="demo-spark">
+      <div class="segs"></div>
+      <div class="stage"></div>
+      <div class="keys"><span><i style="background:#5a8fd8"></i>2K sliding window</span><span><i style="background:#f2a23a"></i>with HiDraft</span></div>
+      <details class="fold"><summary>Show as a table</summary>
+        <div class="tablewrap"><table class="acc">
+          <thead>
+            <tr><th rowspan="2">Workload</th><th colspan="2">Decode tok/s</th><th colspan="2">Acceptance length</th></tr>
+            <tr><th>Window</th><th>+ HiDraft</th><th>Window</th><th>+ HiDraft</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>RULER v2, 32K</td><td>62.3</td><td>96.6</td><td>3.82</td><td>5.96</td></tr>
+            <tr><td>RULER v2, 64K</td><td>61.6</td><td>88.3</td><td>3.90</td><td>5.67</td></tr>
+            <tr><td>MRCR v2, 32K</td><td>59.8</td><td>96.6</td><td>3.62</td><td>5.91</td></tr>
+            <tr><td>MRCR v2, 64K</td><td>57.4</td><td>91.6</td><td>3.59</td><td>5.75</td></tr>
+            <tr><td>SPEED-Bench 16K, thinking off</td><td>57.2</td><td>78.1</td><td>3.51</td><td>4.82</td></tr>
+            <tr><td>SPEED-Bench 16K, thinking on</td><td>55.8</td><td>80.0</td><td>3.41</td><td>4.91</td></tr>
+          </tbody>
+        </table></div>
+      </details>
+    </div>
+    <p class="figcap"><b>Figure 9.</b> Inkling-2-Mini with its DFlash2 drafter in Hibana (development branch), on a single DGX Spark (NVIDIA GB10). Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
   </section>
 
   <section id="bibtex">
     <div class="copyrow"><h2>BibTeX</h2><button class="chip" type="button" data-copy="bib">Copy</button></div>
     <pre class="code" id="bib">@misc{chen2026hidraft,
-  title  = "{HiDraft}: Plug-and-Play Patch for Enhancing Existing Draft Models on Long Context",
-  author = {Chen, Po-Shen and Chan, Brian J and Chang, Chi-Chih and Emara, Yahya and Wu, Kai-Chiang and Abdelfattah, Mohamed},
+  title  = "{HiDraft}: Long Context Speculative Decoding with Hierarchical Drafter {KV}",
+  author = {Chen, Po-Shen and Chan, Brian J and Chang, Chi-Chih and Emara, Yahya and Huang, Hen-Hsen and Abdelfattah, Mohamed and Wu, Kai-Chiang},
   year   = {2026},
-  month  = nov,
-  note   = {Blog post, Cornell University and National Yang Ming Chiao Tung University}
+  month  = dec,
+  note   = {Preprint},
+  url    = {https://github.com/sharar-project/HiDraft}
 }</pre>
   </section>
 
   <section id="references">
     <h2>References</h2>
     <ol class="refs">
-      <li id="r1">Yuhui Li et al. EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test. <a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">arXiv:2503.01840</a>, 2025.</li>
-      <li id="r2">Inco AI. DFlash 2: Keep Drafting Parallel. <a href="https://inco.ai/blog/dflash2/" target="_blank" rel="noopener">Blog post</a>, August 2026.</li>
-      <li id="r3">Lianmin Zheng et al. SGLang: Efficient Execution of Structured Language Model Programs. <a href="https://arxiv.org/abs/2312.07104" target="_blank" rel="noopener">arXiv:2312.07104</a>, 2023.</li>
-      <li id="r4">Cheng-Ping Hsieh et al. RULER: What's the Real Context Size of Your Long-Context Language Models? <a href="https://arxiv.org/abs/2404.06654" target="_blank" rel="noopener">arXiv:2404.06654</a>, 2024.</li>
-      <li id="r5">Jian Chen, Yesheng Liang, and Zhijian Liu. DFlash: Block Diffusion for Flash Speculative Decoding. ICML 2026. <a href="https://arxiv.org/abs/2602.06036" target="_blank" rel="noopener">arXiv:2602.06036</a>.</li>
+      <li id="r1">Xin Cheng et al. DSpark: Confidence-Scheduled Speculative Decoding with Semi-Autoregressive Generation. <a href="https://arxiv.org/abs/2607.05147" target="_blank" rel="noopener">arXiv:2607.05147</a>, 2026.</li>
+      <li id="r2">EAGLE-4 Team. EAGLE-4: One Flexible Drafter for All Batch Sizes and Hardware. <a href="https://github.com/eagle-hq/EAGLE-4" target="_blank" rel="noopener">github.com/eagle-hq/EAGLE-4</a>, 2026.</li>
+      <li id="r3">Alagappan Valliappan. Windowed-MTP: Removing the Full-Context Draft-KV Tax at Million-Token Context. <a href="https://arxiv.org/abs/2607.21535" target="_blank" rel="noopener">arXiv:2607.21535</a>, 2026.</li>
+      <li id="r4">Inco AI. DFlash 2: Keep Drafting Parallel. <a href="https://inco.ai/blog/dflash2/" target="_blank" rel="noopener">Blog post</a>, August 2026.</li>
+      <li id="r5">Cheng-Ping Hsieh et al. RULER: What's the Real Context Size of Your Long-Context Language Models? COLM 2024. <a href="https://arxiv.org/abs/2404.06654" target="_blank" rel="noopener">arXiv:2404.06654</a>.</li>
       <li id="r6">OpenAI. MRCR. <a href="https://huggingface.co/datasets/openai/mrcr" target="_blank" rel="noopener">openai/mrcr</a> (Hugging Face dataset), extending the MRCR task introduced in <a href="https://arxiv.org/abs/2409.12640" target="_blank" rel="noopener">arXiv:2409.12640</a>.</li>
-      <li id="r7">Tencent. DFly2. <a href="https://arxiv.org/abs/2611.34776" target="_blank" rel="noopener">arXiv:2611.34776</a>, 2026.</li>
-      <li id="r8">Jiaming Tang et al. Quest: Query-Aware Sparsity for Efficient Long-Context LLM Inference. <a href="https://arxiv.org/abs/2406.10774" target="_blank" rel="noopener">arXiv:2406.10774</a>, 2024.</li>
-      <li id="r9">NVIDIA. SPEED-Bench. <a href="https://huggingface.co/datasets/nvidia/SPEED-Bench" target="_blank" rel="noopener">nvidia/SPEED-Bench</a> (Hugging Face dataset).</li>
+      <li id="r7">Lianmin Zheng et al. SGLang: Efficient Execution of Structured Language Model Programs. NeurIPS 2024. <a href="https://arxiv.org/abs/2312.07104" target="_blank" rel="noopener">arXiv:2312.07104</a>.</li>
+      <li id="r8">Yuhui Li et al. EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test. NeurIPS 2025. <a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">arXiv:2503.01840</a>.</li>
     </ol>
   </section>
 
@@ -246,6 +502,553 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   try { navigator.clipboard.writeText(s).then(done, () => { getSelection().selectAllChildren(pre); b.textContent = "Selected"; }); }
   catch { getSelection().selectAllChildren(pre); b.textContent = "Selected"; }
 }));
+</script>
+<script>
+/* Figure 1: one step of speculative decoding. The drafter's block appears, the target's pass runs once, and the
+   guesses are kept up to the first mismatch, where the target's own token is kept instead. The text is illustrative:
+   the same step is shown for a drafter that cannot read the far page and for one that can. */
+(() => {
+  const root = document.getElementById("demo-verify");
+  if (!root) return;
+  const TARGET = ["7", "4", "1", "9", ".", "The", "next"];
+  const DRAFT = { win: ["1", "2", "3", "4", ".", "It", "is"], hd: ["7", "4", "1", "9", ".", "It", "is"] };
+  const GUESS = 300, PASS_AT = 1500, PASS = 1000, MARK_AT = PASS_AT + PASS + 400, HOLD = 3200;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const q = s => root.querySelector(s), unit = x => Math.max(0, Math.min(1, x));
+  const cap = q("#vf-cap"), far = q("#vf-far"), farNote = q("#vf-farnote"), pass = q(".vf-pass u"), result = q("#vf-result"), btn = q("#vf-play");
+  const cells = (box, kind) => TARGET.map(() => {
+    const c = document.createElement("span");
+    c.innerHTML = (kind === "t" ? '<i class="mark"></i>' : "") + '<span class="tkn"></span>';
+    q(box).appendChild(c);
+    return c;
+  });
+  const drafted = cells("#vf-draft", "d"), checked = cells("#vf-target", "t");
+  let mode = "win", auto = true, t = 0, fired = 0, events, end, playing = !still, visible = false, prev = 0;
+  const say = text => { cap.textContent = text; };
+  const start = () => {
+    const d = DRAFT[mode];
+    let kept = 0;
+    while (kept < d.length && d[kept] === TARGET[kept]) kept++;  /* the guesses that match, up to the first mismatch */
+    drafted.forEach((c, i) => { c.className = "vf-cell d"; c.lastChild.textContent = d[i]; c.lastChild.style.cssText = ""; });
+    checked.forEach((c, i) => {  /* past the mismatch the target's predictions followed a wrong guess, so they are void */
+      c.className = "vf-cell t"; c.lastChild.style.cssText = ""; c.firstChild.style.cssText = "";
+      c.lastChild.textContent = i <= kept ? TARGET[i] : "·"; c.firstChild.textContent = i < kept ? "✓" : i === kept ? "✗" : "";
+    });
+    drafted.forEach((c, i) => {  /* a guess and its check share a column */
+      const w = Math.max(c.lastChild.offsetWidth, checked[i].lastChild.offsetWidth) + "px";
+      c.lastChild.style.minWidth = w; checked[i].lastChild.style.minWidth = w;
+    });
+    far.className = "tkn far " + (mode === "win" ? "unread" : "sel");
+    farNote.textContent = mode === "win" ? "outside the window, not read" : "selected by the target, read by the drafter";
+    root.querySelectorAll("[data-read]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.read === mode)));
+    result.textContent = "";
+    const done = MARK_AT + (kept + 1) * 170 + 350;
+    events = [
+      [0, () => say(mode === "win" ? "The drafter proposes the next 7 tokens at once. The number is on a far page that it cannot read."
+                                   : "The drafter proposes the next 7 tokens at once. Here it reads the far page that holds the number.")],
+      [GUESS, () => drafted.forEach((c, i) => { c.lastChild.style.transitionDelay = i * 70 + "ms"; c.classList.add("in"); })],
+      [PASS_AT, () => say("The target verifies all 7 in one forward pass: it predicts the token at every position.")],
+      [PASS_AT + PASS, () => checked.forEach(c => c.classList.add("in"))],
+      [MARK_AT, () => {
+        say("Drafted tokens are kept up to the first mismatch. At that position, the target's own token is kept.");
+        checked.forEach((c, i) => {
+          if (i > kept) return c.classList.add("void");
+          c.firstChild.style.transitionDelay = i * 170 + "ms"; c.classList.add("marked", i < kept ? "ok" : "no");
+        });
+      }],
+      [done, () => {
+        drafted.forEach((c, i) => { c.lastChild.style.transitionDelay = "0ms"; if (i >= kept) c.classList.add("cut"); });
+        result.textContent = `Acceptance length ${kept + 1}: ${kept ? kept + " drafted tokens" : "no drafted token"} kept, plus the target's own token.`;
+      }],
+    ];
+    end = done + HOLD; t = 0; fired = 0;
+    advance();
+  };
+  const advance = () => {
+    while (fired < events.length && t >= events[fired][0]) events[fired++][1]();
+    pass.style.width = 100 * unit((t - PASS_AT) / PASS) + "%";
+  };
+  const finish = () => { t = end; advance(); };
+  const frame = now => {
+    if (playing && visible) {
+      t += Math.min(now - prev, 60); advance();
+      if (t >= end) { if (auto) mode = mode === "win" ? "hd" : "win"; start(); }  /* until a choice is made, show one and then the other */
+    }
+    prev = now;
+    requestAnimationFrame(frame);
+  };
+  root.querySelectorAll("[data-read]").forEach(b => b.addEventListener("click", () => { auto = false; mode = b.dataset.read; start(); if (still) finish(); }));
+  btn.addEventListener("click", () => { playing = !playing; btn.textContent = playing ? "Pause" : "Play"; });
+  start();
+  if (still) { btn.hidden = true; return finish(); }
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.3 }).observe(q("#vf-stage"));
+  requestAnimationFrame(frame);
+})();
+</script>
+<script>
+/* Figure 3: target-guided page selection in one decoding step. The target's attention scores every far page, the six
+   best are selected, and they move, in order, into the drafter's input directly before its newest pages. Each step
+   keeps half of the previous selection, as attention moves slowly. Page counts and scores are illustrative. */
+(() => {
+  const root = document.getElementById("demo-select");
+  if (!root) return;
+  const FAR = 24, LOCAL = 2, PICK = 6, TOKENS = 4;
+  const EST = 500, SEL = 1900, PLACE = 3200, DRAFT = 4500, END = 6800;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const q = s => root.querySelector(s), stage = q("#sl-stage"), cap = q("#sl-cap"), btn = q("#sl-play");
+  const cell = (parent, cls) => { const i = document.createElement("i"); i.className = cls; parent.appendChild(i); return i; };
+  const row = (name, far, tail) => {  /* the far pages, the newest pages, then the draft's tokens: the rows share their columns */
+    const t = q(`[data-t="${name}"]`), cells = Array.from({ length: FAR }, (_, i) => cell(t, far(i)));
+    for (let i = 0; i < LOCAL; i++) cell(t, tail ? "local" : "none");
+    cell(t, "gap");
+    return { cells, tokens: Array.from({ length: TOKENS }, () => cell(t, tail === "draft" ? "tok" : "sp")) };
+  };
+  const bars = row("bars", () => "", "").cells.map(i => i.appendChild(document.createElement("u")));
+  const pages = row("ctx", () => "", "pages").cells;
+  const read = row("read", i => i >= FAR - PICK ? "slot" : "none", "draft"), slots = read.cells.slice(FAR - PICK), tokens = read.tokens;
+
+  let seed = 20261130;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const draw = before => {
+    const top = new Set(before ? before.top.map(p => [rnd(), p]).sort((a, b) => a[0] - b[0]).slice(0, PICK / 2).map(x => x[1]) : []);
+    while (top.size < PICK) top.add(Math.floor(rnd() * (FAR - 1)));
+    const s = Array.from({ length: FAR }, () => 0.06 + 0.16 * rnd());
+    top.forEach(p => s[p] = 0.55 + 0.45 * rnd());
+    return { s, top: [...top].sort((a, b) => a - b) };
+  };
+  let cur = draw(), t = 0, fired = 0, run = 0, playing = !still, visible = false, prev = 0;
+  const say = html => { cap.innerHTML = html; };
+  const EVENTS = [
+    [0, () => {
+      say("The target verifies the last draft and attends over the whole context.");
+      bars.forEach(u => { u.style.height = "0"; u.parentNode.classList.remove("top"); });
+      pages.forEach(c => c.classList.remove("sel")); slots.forEach(s => { s.className = "slot"; });
+      tokens.forEach(k => { k.style.transitionDelay = "0ms"; k.className = "tok check"; });
+    }],
+    [EST, () => {
+      bars.forEach((u, i) => { u.style.height = Math.round(cur.s[i] * 100) + "%"; });
+      say("<b>① Estimate.</b> The queries of the target's newest tokens score every page by the attention they place on it.");
+    }],
+    [SEL, () => {
+      cur.top.forEach(i => { bars[i].parentNode.classList.add("top"); pages[i].classList.add("sel"); });
+      say("<b>② Select.</b> The highest-scoring pages fill the drafter's budget.");
+    }],
+    [PLACE, () => {
+      const box = stage.getBoundingClientRect(), mine = run;
+      cur.top.forEach((p, k) => {
+        if (still) return slots[k].classList.add("full");
+        const a = pages[p].getBoundingClientRect(), b = slots[k].getBoundingClientRect(), f = document.createElement("span");
+        f.className = "fly";
+        f.style.cssText = `left:${a.left - box.left}px;top:${a.top - box.top}px;width:${a.width}px;height:${a.height}px;transition-delay:${k * 70}ms`;
+        stage.appendChild(f);
+        requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transform = `translate(${b.left - a.left}px,${b.top - a.top}px)`; }));
+        setTimeout(() => { f.remove(); if (mine === run) slots[k].classList.add("full"); }, 720 + k * 70);
+      });
+      say("<b>③ Place.</b> The drafter reads them, in order, directly before its newest tokens.");
+    }],
+    [DRAFT, () => {
+      tokens.forEach((k, i) => { k.style.transitionDelay = i * 140 + "ms"; k.className = "tok on"; });
+      say("The drafter proposes the next tokens from these pages. The selection is repeated in the next verification pass.");
+    }],
+  ];
+  const advance = () => { while (fired < EVENTS.length && t >= EVENTS[fired][0]) EVENTS[fired++][1](); };
+  const start = fresh => { run++; stage.querySelectorAll(".fly").forEach(f => f.remove()); if (fresh) cur = draw(cur); t = 0; fired = 0; advance(); };
+  const finish = () => { t = END; advance(); };  /* no motion: show the step's end state */
+  const frame = now => {
+    if (playing && visible) { t += Math.min(now - prev, 60); advance(); if (t >= END) start(true); }
+    prev = now;
+    requestAnimationFrame(frame);
+  };
+  btn.textContent = still ? "Next step" : "Pause";
+  btn.addEventListener("click", () => {
+    if (still) { start(true); return finish(); }
+    playing = !playing; btn.textContent = playing ? "Pause" : "Play";
+  });
+  start(false);
+  if (still) return finish();
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.3 }).observe(stage);  /* run only while on screen */
+  requestAnimationFrame(frame);
+})();
+
+/* Figure 5: the hierarchical drafter KV in one decoding step, three ways, on a shared clock (the paper's schedule
+   figure, animated). In each lane the target's layers light up one after another, and the scan, the fetch and the
+   next draft are drawn where they happen: (a) and (b) score at the last layer, (c) HiDraft at the middle one. The two
+   two storage tiers below follow (c): new pages are written down to the page store, the selected pages are marked
+   there and fetched up into the GPU pool under the remaining layers; pages already in the pool stay. Page counts and durations are illustrative. */
+(() => {
+  const root = document.getElementById("demo-step");
+  if (!root) return;
+  const FAR = 24, LOCAL = 2, PICK = 6, TOKENS = 4, LAYERS = 7, MID = (LAYERS + 1) / 2;
+  const L = 620, VERIFY = LAYERS * L, SCORE = MID * L, SCAN = 700, FETCH = 650, DRAFT = 750, HOLD = 2000;
+  const TOTAL = VERIFY + SCAN + FETCH + DRAFT;  /* lane (a), the longest, sets the scale */
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const q = s => root.querySelector(s), pct = ms => 100 * ms / TOTAL + "%", unit = x => Math.max(0, Math.min(1, x));
+  const stage = q("#st-stage"), cap = q("#st-cap"), btn = q("#st-play");
+  const el = (parent, tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; parent.appendChild(e); return e; };
+  const cell = (parent, cls) => el(parent, "i", cls);
+
+  /* the schedule lanes: spans are revealed as the clock passes them */
+  const spans = [], heads = [], fills = [];
+  const lane = (name, scoreAt, parts) => {
+    const track = q(`[data-lane="${name}"]`), box = el(track, "div", "tk-layers");
+    box.style.width = pct(VERIFY);
+    fills.push(Array.from({ length: LAYERS }, (_, i) => el(cell(box, i === scoreAt - 1 ? "score" : i >= scoreAt ? "rest" : ""), "u")));
+    const put = (cls, text, from, len) => { const s = el(track, cls.startsWith("tk-name") ? "b" : "span", cls, text); s.style.left = pct(from); s.style.width = pct(len); return { s, from, len }; };
+    const until = scoreAt * L, label = scoreAt === LAYERS ? "Verify" : "Verify (to mid)";
+    put("tk-name", label, 0, until); spans.push(put("tk-name w", label, 0, until));  /* dark on the empty lane, white once it fills */
+    if (scoreAt < LAYERS) put("tk-name", "Remaining", until, VERIFY - until);
+    parts.forEach(p => spans.push(put("tk-chip " + p[0], p[1], p[2], p[3])));
+    heads.push(el(track, "i", "tk-head"));
+  };
+  lane("a", LAYERS, [["scan", "Scan", VERIFY, SCAN], ["fetch", "Fetch", VERIFY + SCAN, FETCH], ["draft", "Draft", VERIFY + SCAN + FETCH, DRAFT]]);
+  lane("b", LAYERS, [["scan", "Scan", VERIFY, SCAN], ["draft", "Draft", VERIFY + SCAN, DRAFT]]);
+  lane("c", MID, [["draft", "Draft", VERIFY, DRAFT], ["scan sub", "Scan", SCORE, SCAN], ["fetch sub", "Fetch", SCORE + SCAN, FETCH],
+                  ["gain", "reduction", VERIFY + DRAFT, SCAN + FETCH]]);
+
+  const many = (track, n, cls) => Array.from({ length: n }, () => cell(q(`[data-t="${track}"]`), cls));
+  const slots = many("pool", PICK, "slot"), poolNew = many("pool", LOCAL, "local");
+  many("pool", 1, "gap");
+  const tokens = many("pool", TOKENS, "tok");
+  many("pool", 1, "fill");  /* the pool is short: it holds a window's worth of pages, whatever the context length */
+  const store = many("store", FAR, ""), storeNew = many("store", LOCAL, "local");
+  const link = name => q(`[data-link="${name}"]`);
+  const fly = (from, to, cls, ms, delay, done) => {  /* a page moving from one tier to the other */
+    const box = stage.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), f = el(stage, "span", "fly" + cls), mine = run;
+    f.style.cssText = `left:${a.left - box.left}px;top:${a.top - box.top}px;width:${a.width}px;height:${a.height}px;transition-duration:${ms}ms;transition-delay:${delay}ms`;
+    requestAnimationFrame(() => requestAnimationFrame(() => { f.style.transform = `translate(${b.left - a.left}px,${b.top - a.top}px)`; }));
+    setTimeout(() => { f.remove(); if (mine === run && done) done(); }, ms + delay);
+  };
+
+  let seed = 20261209;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const draw = before => {  /* the selected pages; half of them carry over from the step before */
+    const top = new Set(before ? before.map(p => [rnd(), p]).sort((a, b) => a[0] - b[0]).slice(0, PICK / 2).map(x => x[1]) : []);
+    while (top.size < PICK) top.add(Math.floor(rnd() * (FAR - 1)));
+    return [...top].sort((a, b) => a - b);
+  };
+
+  let cur = draw(), pool = Array(PICK).fill(null), t = 0, fired = 0, run = 0, playing = !still, visible = false, prev = 0;
+  const say = html => { cap.innerHTML = html; };
+  const EVENTS = [
+    [0, () => {
+      say("The same step, scheduled three ways. The target verifies the last draft, layer by layer.");
+      store.forEach(c => c.classList.remove("sel"));
+      tokens.forEach(k => { k.style.transitionDelay = "0ms"; k.className = "tok check"; });
+      link("write").classList.remove("on"); link("fetch").classList.remove("on");
+    }],
+    [L, () => {
+      link("write").classList.add("on");
+      if (!still) poolNew.forEach((c, i) => fly(c, storeNew[i], " new", 600, i * 90));
+      say("The newest pages of drafter KV are also written to the page store in host DRAM, in the background.");
+    }],
+    [L + 1100, () => link("write").classList.remove("on")],
+    [SCORE, () => say("In HiDraft, the page scores are ready at the middle layer, and the scan starts. (a) and (b) score at the last layer and have to wait.")],
+    [SCORE + 450, () => {
+      cur.forEach(i => store[i].classList.add("sel"));
+      slots.forEach((s, k) => { if (pool[k] != null && !cur.includes(pool[k])) s.classList.add("out"); });
+      say("The selected pages are marked in the page store, while the remaining layers keep verifying.");
+    }],
+    [SCORE + SCAN, () => {
+      slots.forEach((s, k) => { if (s.classList.contains("out")) { s.className = "slot"; pool[k] = null; } });
+      const fresh = cur.filter(p => !pool.includes(p)), kept = PICK - fresh.length;
+      link("fetch").classList.add("on");
+      fresh.forEach((p, n) => {
+        const k = pool.indexOf(null);
+        pool[k] = p;
+        if (still) return slots[k].classList.add("full");
+        fly(store[p], slots[k], "", FETCH - 150, n * 50, () => slots[k].classList.add("full"));
+      });
+      say(`${fresh.length} ${fresh.length === 1 ? "page is" : "pages are"} fetched from host DRAM into the pool on the GPU` + (kept ? `; the ${kept} already there stay.` : "."));
+    }],
+    [SCORE + SCAN + FETCH, () => { link("fetch").classList.remove("on"); say("HiDraft's pages are in place, and the target is still verifying."); }],
+    [VERIFY, () => {
+      tokens.forEach((k, i) => { k.style.transitionDelay = i * 140 + "ms"; k.className = "tok on"; });
+      say("Verification ends. HiDraft drafts at once: its pages are already there. (a) and (b) only start to scan now.");
+    }],
+    [VERIFY + SCAN + FETCH, () => say("(a) drafts last, after its scan and its fetch. The dashed stretch is the time HiDraft saves.")],
+  ];
+  const advance = () => {
+    while (fired < EVENTS.length && t >= EVENTS[fired][0]) EVENTS[fired++][1]();
+    heads.forEach(h => { h.style.left = pct(Math.min(t, TOTAL)); });
+    fills.forEach(f => f.forEach((u, i) => { u.style.width = 100 * unit((t - i * L) / L) + "%"; }));
+    spans.forEach(x => { x.s.style.clipPath = `inset(0 ${100 - 100 * unit((t - x.from) / x.len)}% 0 0)`; });
+  };
+  const start = fresh => {
+    run++;
+    stage.querySelectorAll(".fly").forEach(f => f.remove());
+    if (fresh) cur = draw(cur);
+    slots.forEach((s, k) => { s.className = "slot" + (pool[k] != null ? " full" : ""); });
+    t = 0; fired = 0;
+    advance();
+  };
+  const finish = () => { t = TOTAL; advance(); };  /* no motion: show the step's end state */
+  const frame = now => {
+    if (playing && visible) { t += Math.min(now - prev, 60); advance(); if (t >= TOTAL + HOLD) start(true); }
+    prev = now;
+    requestAnimationFrame(frame);
+  };
+  btn.textContent = still ? "Next step" : "Pause";
+  btn.addEventListener("click", () => {
+    if (still) { start(true); return finish(); }
+    playing = !playing; btn.textContent = playing ? "Pause" : "Play";
+  });
+  start(false);
+  if (still) return finish();
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.3 }).observe(stage);  /* run only while on screen */
+  requestAnimationFrame(frame);
+})();
+
+/* The bar figures: rows of bars for one set of choices at a time. Figure 6 holds the numbers behind the paper's
+   results grid and Table 1; Figure 9 holds our Hibana runs of Inkling-2-Mini on a DGX Spark. */
+(() => {
+  const explorer = (id, controls, view) => {  /* view(state) -> { rows, scale, text(value), off: { control: [choices not available] } } */
+    const root = document.getElementById(id);
+    if (!root) return;
+    const segs = root.querySelector(".segs"), stage = root.querySelector(".stage"), state = {};
+    const draw = () => {
+      let v = view(state);
+      for (const c of controls) if (((v.off || {})[c.name] || []).includes(state[c.name])) { state[c.name] = c.choices.find(x => !v.off[c.name].includes(x)); v = view(state); }
+      segs.querySelectorAll("button").forEach(b => {
+        b.setAttribute("aria-pressed", String(state[b.dataset.g] === b.dataset.c));
+        b.disabled = ((v.off || {})[b.dataset.g] || []).includes(b.dataset.c);
+      });
+      v.rows.forEach((r, i) => {
+        let line = stage.children[i];
+        if (!line) {
+          line = document.createElement("div");
+          line.innerHTML = '<p class="st-lab"></p><div class="bx-bars">' + r.bars.map(() => '<div class="bx-bar"><i></i><b></b></div>').join("") + "</div>";
+          stage.appendChild(line);
+        }
+        line.className = "bx-row" + (r.total ? " total" : "");
+        line.firstChild.innerHTML = "<b>" + r.name + "</b>" + (r.note || "");
+        r.bars.forEach((b, k) => {
+          const bar = line.lastChild.children[k];
+          bar.className = "bx-bar" + (b.ours ? " ours" : "");
+          bar.firstChild.style.setProperty("--f", b.value / v.scale);
+          bar.lastChild.innerHTML = v.text(b.value) + (b.gain == null ? "" : ` <em>${b.gain >= 0 ? "+" : "−"}${Math.abs(b.gain)}%</em>`);
+        });
+      });
+    };
+    controls.forEach(c => {
+      state[c.name] = c.start;
+      const seg = document.createElement("div");
+      seg.className = "seg"; seg.setAttribute("role", "group"); seg.setAttribute("aria-label", c.name);
+      seg.innerHTML = "<span>" + c.name + '</span><span class="seg-opts"></span>';
+      c.choices.forEach(x => {
+        const b = document.createElement("button");
+        b.type = "button"; b.dataset.g = c.name; b.dataset.c = x; b.textContent = x;
+        b.addEventListener("click", () => { state[c.name] = x; draw(); });
+        seg.lastChild.appendChild(b);
+      });
+      segs.appendChild(seg);
+    });
+    draw();
+  };
+  const pair = (name, note, v, total) => ({ name, note, total, bars: [{ value: v[0] }, { value: v[1], ours: true, gain: v[2] }] });
+
+  const GRID = {  /* per target and drafter: [2K window, with HiDraft, gain in %] for the eight workloads, then their mean */
+    "Qwen3.8-27B": {
+      "DFlash2": [[3.2,6.29,97],[3.24,6.68,106],[3.34,6.22,86],[5.09,5.45,7],[3.01,7.9,163],[3.98,4.55,14],[2.93,5.27,80],[2.76,3.42,24],[3.44,5.72,66]],
+      "DSpark": [[3.26,5.07,56],[3.38,5.47,62],[3.44,5.74,67],[4.4,4.6,5],[3.05,5.91,94],[3.33,3.69,11],[2.97,4.5,51],[2.73,3.11,14],[3.32,4.76,44]],
+      "MTP head": [[2.42,3.0,24],[2.41,3.0,25],[2.4,3.13,31],[2.8,2.91,4],[2.32,3.1,34],[2.62,2.81,7],[2.35,2.93,25],[2.16,2.46,14],[2.43,2.92,20]]
+    },
+    "Qwen3.8-Flash-Next": {
+      "DFlash2": [[2.92,4.51,54],[2.73,4.41,62],[2.89,4.55,57],[3.87,3.83,-1],[2.92,4.53,55],[3.07,3.11,1],[2.79,3.7,33],[2.32,2.42,4],[2.94,3.88,32]],
+      "DSpark": [[2.01,4.12,105],[1.92,4.07,112],[2.09,4.8,130],[2.96,3.39,14],[2.39,3.9,63],[2.45,2.82,15],[2.27,3.09,36],[1.68,1.96,16],[2.22,3.52,58]],
+      "MTP head": [[2.2,2.75,25],[2.07,2.74,32],[2.14,2.81,31],[2.55,2.61,2],[2.32,2.76,19],[2.26,2.43,8],[2.23,2.34,5],[1.89,2.1,11],[2.21,2.57,16]]
+    },
+    "GLM-5.3-Flash": {
+      "DFlash2": [[2.96,4.14,40],[3.13,4.08,30],[2.72,4.0,47],[2.66,2.66,0],[2.25,3.7,64],[2.67,2.8,5],[2.54,2.94,16],[2.6,3.04,17],[2.69,3.42,27]],
+      "DSpark": [[2.57,2.67,4],[2.59,2.68,3],[2.27,2.53,11],[1.81,1.98,10],[1.89,2.36,25],[1.8,1.79,-1],[1.86,1.95,5],[2.03,2.09,3],[2.1,2.26,7]],
+      "MTP head": [[1.91,2.42,27],[1.94,2.46,27],[1.88,2.46,31],[1.98,2.09,6],[1.78,2.32,30],[1.75,2.09,19],[1.87,2.06,10],[1.9,2.19,15],[1.87,2.26,21]]
+    },
+    "Inkling-2-Mini": {
+      "DFlash2": [[2.18,3.22,47],[2.12,3.38,59],[2.07,3.37,63],[3.06,3.2,5],[1.99,3.62,82],[2.23,2.61,17],[2.06,2.7,31],[2.0,2.88,44],[2.21,3.12,41]],
+      "DSpark": [[1.62,2.66,64],[1.65,2.47,50],[1.45,2.48,71],[2.57,2.81,9],[1.71,2.59,52],[1.92,2.31,20],[1.51,2.23,48],[1.52,2.36,55],[1.74,2.49,43]]
+    },
+  };
+  const SETS = [["RULER v2", "32K context"], ["RULER v2", "64K context"], ["MRCR", "long context"], ["CodeSpan", "long context"],
+                ["AgentLongBench", "agent traces, 64K"], ["Open-SWE-Traces", "agent traces, 64K"], ["SPEED-Bench", "16K, thinking off"],
+                ["SPEED-Bench", "16K, thinking on"], ["Mean", "of the eight"]];
+  explorer("demo-speed", [{ name: "Target", choices: Object.keys(GRID), start: "Qwen3.8-27B" }, { name: "Drafter", choices: ["DFlash2", "DSpark", "MTP head"], start: "DFlash2" }],
+    s => ({ scale: 7.9, text: x => x.toFixed(2) + "×", off: { Drafter: ["DFlash2", "DSpark", "MTP head"].filter(d => !GRID[s.Target][d]) },
+            rows: (GRID[s.Target][s.Drafter] || []).map((v, i) => pair(SETS[i][0], SETS[i][1], v, i === 8)) }));
+
+  const SPARK = [  /* Inkling-2-Mini in Hibana on one DGX Spark: [window, HiDraft, gain in %] decode tok/s, then acceptance length */
+    ["RULER v2", "32K context", [62.3, 96.6, 55], [3.82, 5.96]],
+    ["RULER v2", "64K context", [61.6, 88.3, 43], [3.90, 5.67]],
+    ["MRCR v2", "32K context", [59.8, 96.6, 61], [3.62, 5.91]],
+    ["MRCR v2", "64K context", [57.4, 91.6, 59], [3.59, 5.75]],
+    ["SPEED-Bench", "16K, thinking off", [57.2, 78.1, 36], [3.51, 4.82]],
+    ["SPEED-Bench", "16K, thinking on", [55.8, 80.0, 43], [3.41, 4.91]],
+  ];
+  explorer("demo-spark", [{ name: "Show", choices: ["Decode tok/s", "Acceptance length"], start: "Decode tok/s" }], s => s.Show === "Decode tok/s"
+    ? { scale: 96.6, text: x => x.toFixed(1) + " tok/s", rows: SPARK.map(r => pair(r[0], r[1], r[2])) }
+    : { scale: 5.96, text: x => x.toFixed(2), rows: SPARK.map(r => pair(r[0], r[1], r[3])) });
+})();
+</script>
+<script>
+/* Figures 2, 4, 7 and 8: the paper's line charts, drawn in the page from the paper's data. Each chart is rebuilt to the
+   width of its panel, so the type keeps its size on a phone. Pointing at the chart names the nearest point. */
+(() => {
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (parent, tag, attrs, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  };
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const chart = (host, spec) => {
+    if (!host) return;
+    const tip = document.createElement("div");
+    tip.className = "plot-tip";
+    let width = 0, first = true;
+    const draw = () => {
+      const W = host.clientWidth;
+      if (!W || W === width) return;
+      width = W;
+      const small = spec.compact, H = small ? Math.round(Math.max(120, Math.min(150, W * 0.84))) : Math.round(Math.max(226, Math.min(306, W * 0.7)));
+      const m = small ? { l: 20, r: 8, t: 22, b: 22 } : { l: 40, r: 16, t: 30, b: 42 };
+      const lin = (v, a, b) => (v - a) / (b - a), fx = spec.x.log ? Math.log2 : v => v;
+      const x = v => m.l + lin(fx(v), fx(spec.x.min), fx(spec.x.max)) * (W - m.l - m.r);
+      const y = v => H - m.b - lin(v, spec.y.min, spec.y.max) * (H - m.t - m.b);
+      host.querySelectorAll("svg, .plot-tip").forEach(n => n.remove());
+      const svg = el(host, "svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": spec.label });
+      host.appendChild(tip);
+      const id = "ah-" + host.dataset.p;
+      el(el(el(svg, "defs", {}), "marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }), "path", { d: "M0,1 L10,5 L0,9 z", fill: "#86868b" });
+      spec.y.ticks.forEach(v => {
+        if (v > spec.y.min) el(svg, "line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) });
+        el(svg, "text", { class: "tick", x: m.l - (small ? 5 : 8), y: y(v) + 4, "text-anchor": "end" }, spec.y.text(v));
+      });
+      spec.x.ticks.forEach(v => {
+        el(svg, "line", { class: "axis", x1: x(v), x2: x(v), y1: H - m.b, y2: H - m.b + 4 });
+        el(svg, "text", { class: "tick", x: x(v), y: H - m.b + (small ? 16 : 18), "text-anchor": "middle" }, spec.x.text(v));
+      });
+      el(svg, "line", { class: "axis", x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b });
+      if (spec.x.name) el(svg, "text", { class: "lab", x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle" }, spec.x.name);
+      el(svg, "text", { class: "lab", x: 0, y: 11 }, spec.y.name);
+      if (spec.ref) {
+        el(svg, "line", { class: "ref", x1: m.l, x2: W - m.r, y1: y(spec.ref.at), y2: y(spec.ref.at) });
+        if (spec.ref.name) el(svg, "text", { class: "lab", x: W - m.r, y: y(spec.ref.at) - 5, "text-anchor": "end" }, spec.ref.name);
+      }
+      if (spec.mark) el(svg, "line", { class: "win", x1: x(spec.mark), x2: x(spec.mark), y1: m.t, y2: H - m.b });
+      if (spec.band) {  /* the area between two series: what the upper one gains */
+        const [a, b] = spec.band.map(i => spec.series[i].points);
+        el(svg, "path", { d: "M" + a.map(p => x(p[0]) + "," + y(p[1])).join("L") + "L" + b.slice().reverse().map(p => x(p[0]) + "," + y(p[1])).join("L") + "Z", fill: spec.series[spec.band[0]].color, opacity: 0.16 });
+      }
+      (spec.arrows || []).forEach(a => {
+        el(svg, "line", { class: "ref", x1: x(a.guide[0]), y1: y(a.guide[1]), x2: x(a.guide[2]), y2: y(a.guide[3]) });
+        el(svg, "line", { class: "guide", x1: x(a.from[0]), y1: y(a.from[1]), x2: x(a.to[0]), y2: y(a.to[1]), "marker-start": `url(#${id})`, "marker-end": `url(#${id})` });
+        el(svg, "text", { class: "note", x: (x(a.from[0]) + x(a.to[0])) / 2 + a.dx, y: (y(a.from[1]) + y(a.to[1])) / 2 + a.dy, "text-anchor": a.anchor }, a.text);
+      });
+      const dots = [];
+      spec.series.forEach(s => {
+        const path = el(svg, "path", { class: "line", d: "M" + s.points.map(p => x(p[0]) + "," + y(p[1])).join("L"), stroke: s.color });
+        if (s.dash) path.setAttribute("stroke-dasharray", "5 4");
+        else if (first && !still) {  /* the first time, the line is drawn from left to right */
+          const len = path.getTotalLength();
+          path.style.cssText = `stroke-dasharray:${len};stroke-dashoffset:${len}`;
+          requestAnimationFrame(() => requestAnimationFrame(() => { path.style.transition = "stroke-dashoffset 1s ease-out"; path.style.strokeDashoffset = "0"; }));
+        }
+        s.points.forEach(p => dots.push({ s, p, cx: x(p[0]), cy: y(p[1]),
+          node: el(svg, "circle", s.dash ? { class: "dot hollow", cx: x(p[0]), cy: y(p[1]), r: 4, stroke: s.color } : { class: "dot", cx: x(p[0]), cy: y(p[1]), r: small ? 3 : 4, fill: s.color }) }));
+        if (s.end) { const p = s.points[s.points.length - 1]; el(svg, "text", { class: "note", x: x(p[0]) + s.end.dx, y: y(p[1]) + s.end.dy, "text-anchor": s.end.anchor || "start" }, s.end.text(p)); }
+      });
+      first = false;
+      const leave = () => { tip.style.opacity = "0"; dots.forEach(d => d.node.classList.remove("hot")); };
+      svg.addEventListener("pointerleave", leave);
+      svg.addEventListener("pointermove", e => {
+        const box = svg.getBoundingClientRect(), px = e.clientX - box.left, py = e.clientY - box.top;
+        let best = null, far = 46 * 46;
+        dots.forEach(d => { const q = (d.cx - px) ** 2 + (d.cy - py) ** 2; if (q < far) { far = q; best = d; } });
+        if (!best) return leave();
+        dots.forEach(d => d.node.classList.toggle("hot", d === best));
+        tip.innerHTML = "<b>" + best.s.name + "</b><br>" + spec.tip(best.p);
+        tip.style.left = Math.max(Math.min(70, W / 2), Math.min(W - Math.min(70, W / 2), best.cx)) + "px"; tip.style.top = svg.offsetTop + best.cy + "px"; tip.style.opacity = "1";
+      });
+    };
+    new ResizeObserver(draw).observe(host);
+    draw();
+  };
+
+  const FULL = {"eagle3":[[1024,2.2,2.15],[2048,2.08,2.05],[4096,1.03,1.8],[8192,0.82,1.66],[16384,0.76,1.64],[32768,0.8,1.67],[65536,0.79,1.65],[131072,0.81,1.54]],"dspark":[[1024,3.78,3.76],[2048,3.9,3.9],[4096,3.85,3.85],[8192,3.82,3.87],[16384,3.75,3.86],[32768,3.63,3.85],[65536,3.28,3.87],[131072,2.91,3.75],[262144,2.59,3.76]]};  /* [context tokens, full attention, with HiDraft]: decode speedup over the target alone */
+  const SERVING = {"alb":{"line1":[[266.6,267,1],[196.0,784,4],[140.5,1124,8],[130.2,1302,10],[101.0,1616,16],[83.1,1828,22]],"line2":[[640.1,640,1],[436.6,1747,4],[330.1,2641,8],[305.1,3051,10]],"line3":[[623.5,623,1],[423.9,1696,4],[305.6,2445,8],[272.2,2722,10],[203.3,3252,16],[168.0,3695,22]],"line4":[[640.1,640,1],[441.5,1766,4],[331.2,2650,8],[300.3,3003,10],[230.0,3681,16],[189.3,4164,22]]},"lp":{"line1":[[414.7,415,1],[219.5,1756,8],[146.2,2632,18],[126.4,3033,24],[104.9,3358,32],[87.7,3510,40]],"line2":[[715.2,715,1],[372.1,2977,8],[245.7,4422,18]],"line3":[[701.5,702,1],[354.0,2832,8],[212.5,3824,18],[170.5,4093,24],[134.8,4314,32],[107.3,4290,40]],"line4":[[713.1,713,1],[371.9,2975,8],[242.8,4370,18],[207.1,4970,24],[168.4,5388,32],[139.6,5584,40]]}};  /* per method: [per-user tok/s, total tok/s, concurrent requests] */
+  const ACCEPT = [{"target":"Qwen3.8-Flash-Next","RULER":{"native":[[1024,4.89],[2048,5.17],[4096,4.5],[8192,4.13],[16384,3.86],[32768,3.79],[65536,3.7],[131072,3.6],[262144,3.64]],"select":[[1024,4.89],[2048,5.2],[4096,5.12],[8192,5.11],[16384,4.88],[32768,4.98],[65536,4.92],[131072,4.76],[262144,4.81]],"ref":5.17,"drop":30},"MRCR":{"native":[[8192,5.37],[16384,4.54],[32768,4.59],[65536,3.45],[131072,3.98],[262144,3.61]],"select":[[8192,5.99],[16384,5.89],[32768,6.59],[65536,5.47],[131072,5.91],[262144,5.11]],"ref":5.37,"drop":33}},{"target":"Qwen3.8-27B","RULER":{"native":[[1024,5.4],[2048,5.32],[4096,4.51],[8192,4.17],[16384,3.77],[32768,3.51],[65536,3.55],[131072,3.43],[262144,3.28]],"select":[[1024,5.39],[2048,5.29],[4096,5.3],[8192,5.32],[16384,5.25],[32768,5.15],[65536,5.16],[131072,5.16],[262144,5.03]],"ref":5.32,"drop":38},"MRCR":{"native":[[8192,6.42],[16384,4.96],[32768,4.15],[65536,4.26],[131072,4.12],[262144,4.08]],"select":[[8192,7.04],[16384,6.75],[32768,6.62],[65536,6.79],[131072,6.71],[262144,6.82]],"ref":6.42,"drop":36}},{"target":"Qwen4-35B-A3B","RULER":{"native":[[1024,5.22],[2048,5.28],[4096,4.39],[8192,3.97],[16384,3.61],[32768,3.44],[65536,3.42],[131072,3.41],[262144,3.35]],"select":[[1024,5.24],[2048,5.27],[4096,5.19],[8192,5.05],[16384,4.89],[32768,4.86],[65536,4.75],[131072,4.63],[262144,4.48]],"ref":5.28,"drop":37},"MRCR":{"native":[[8192,5.88],[16384,4.39],[32768,3.78],[65536,3.43],[131072,3.4],[262144,3.37]],"select":[[8192,6.86],[16384,6.32],[32768,5.72],[65536,4.77],[131072,4.91],[262144,4.55]],"ref":5.88,"drop":43}},{"target":"GLM-5.3-Flash","RULER":{"native":[[1024,5.24],[2048,5.4],[4096,5.05],[8192,4.81],[16384,4.63],[32768,4.71],[65536,4.61],[131072,4.52],[262144,4.34]],"select":[[1024,5.25],[2048,5.39],[4096,5.49],[8192,5.59],[16384,5.59],[32768,5.54],[65536,5.49],[131072,5.34],[262144,5.27]],"ref":5.4,"drop":20},"MRCR":{"native":[[8192,5.9],[16384,4.88],[32768,4.59],[65536,4.33],[131072,4.11],[262144,3.96]],"select":[[8192,6.78],[16384,6.83],[32768,6.49],[65536,6.62],[131072,6.26],[262144,5.32]],"ref":5.9,"drop":33}},{"target":"Inkling-2-Mini","RULER":{"native":[[1024,4.83],[2048,4.74],[4096,4.32],[8192,3.94],[16384,3.8],[32768,3.72],[65536,3.73],[131072,3.66],[262144,3.6]],"select":[[1024,4.83],[2048,4.77],[4096,4.8],[8192,4.75],[16384,4.69],[32768,4.56],[65536,4.62],[131072,4.58],[262144,4.76]],"ref":4.74,"drop":24},"MRCR":{"native":[[8192,4.1],[16384,4.16],[32768,4.36],[65536,3.86],[131072,3.84],[262144,3.49]],"select":[[8192,4.76],[16384,5.08],[32768,5.53],[65536,5.5],[131072,5.49],[262144,5.58]],"ref":4.1,"drop":15}}];  /* per target and benchmark: [context tokens, acceptance length] of the native drafter and with selection, its short-context level, its decline at 256K in % */
+  const P = "#8e5bc0", O = "#f2a23a", B = "#5a8fd8", T = "#3f9e9a", K = "#1d1d1f";
+  const tokens = v => v / 1024 + "K";
+  const KV_BYTES = 20480, WINDOW = 2048, REQUESTS = 8;  /* DFlash2: 5 layers x 8 KV heads x 128, keys and values in BF16 */
+  const gib = tokens_held => +(REQUESTS * tokens_held * KV_BYTES / 2 ** 30).toFixed(4);
+  const lengths = [4096, 8192, 16384, 32768, 65536, 131072, 262144];
+  chart(document.querySelector('[data-p="kv"]'), {
+    label: "Drafter KV on the GPU against context length for eight requests: the full KV grows to 40 GiB, the sliding window stays at 0.31 GiB",
+    x: { log: true, min: 3000, max: 360000, ticks: [4096, 16384, 65536, 262144], text: tokens, name: "Context length of each request (tokens)" },
+    y: { min: 0, max: 44, ticks: [0, 10, 20, 30, 40], text: v => v, name: "GiB" },
+    series: [{ name: "Full KV", color: P, points: lengths.map(n => [n, gib(n)]), end: { dx: -9, dy: 4, anchor: "end", text: q => q[1] + " GiB" } },
+             { name: "Sliding window", color: B, points: lengths.map(n => [n, gib(Math.min(n, WINDOW))]), end: { dx: 0, dy: -11, anchor: "end", text: q => +q[1].toFixed(2) + " GiB" } }],
+    band: [0, 1],
+    tip: q => tokens(q[0]) + " tokens · " + +q[1].toFixed(2) + " GiB",
+  });
+  const multi = document.querySelector("#plot-accept .multi");
+  if (multi) ACCEPT.forEach((a, i) => {  /* a block per target: its name, then one small chart per benchmark */
+    const box = document.createElement("div");
+    box.className = "tgt"; box.innerHTML = '<p class="plot-title"></p>'; box.firstChild.textContent = a.target;
+    multi.appendChild(box);
+    ["RULER", "MRCR"].forEach(bench => {
+      const d = a[bench], host = document.createElement("div"), first = d.native[0][0];
+      host.className = "plot"; host.dataset.p = `acc-${i}-${bench}`;
+      box.appendChild(host);
+      const top = Math.max(d.ref, ...d.select.map(p => p[1])) * 1.14, step = top > 6.4 ? 3 : 2;
+      chart(host, {
+        compact: true, label: `Acceptance length of DFlash2 on ${a.target} against context length on ${bench}, native and with selection`,
+        x: { log: true, min: first / 1.25, max: 262144 * 1.25, ticks: bench === "RULER" ? [1024, 16384, 262144] : [8192, 32768, 262144], text: tokens },
+        y: { min: 0, max: top, ticks: Array.from({ length: Math.floor(top / step) + 1 }, (_, k) => k * step), text: v => v, name: bench },
+        ref: { at: d.ref }, mark: bench === "RULER" ? 2048 : 0,
+        series: [{ name: "With selection", color: O, points: d.select },
+                 { name: "Native drafter", color: B, points: d.native, end: { dx: 2, dy: 15, anchor: "end", text: () => "−" + d.drop + "%" } }],
+        band: [0, 1],
+        tip: p => tokens(p[0]) + " tokens · " + p[1].toFixed(2),
+      });
+    });
+  });
+  const full = (key, name, top, last, ticks) => chart(document.querySelector(`[data-p="${key}"]`), {
+    label: `Decode speedup over the target alone against context length, ${name}, with full attention and with HiDraft`,
+    x: { log: true, min: 800, max: last * 1.26, ticks, text: tokens, name: "Context length (tokens)" },
+    y: { min: 0, max: top, ticks: Array.from({ length: Math.floor(top) + 1 }, (_, i) => i), text: v => v, name: "Decode speedup (×)" },
+    ref: { at: 1, name: "target alone" },
+    series: [{ name: "With HiDraft", color: O, points: FULL[key].map(r => [r[0], r[2]]) }, { name: "Full attention", color: P, points: FULL[key].map(r => [r[0], r[1]]) }],
+    band: [0, 1],
+    tip: p => tokens(p[0]) + " tokens · " + p[1].toFixed(2) + "×",
+  });
+  full("eagle3", "EAGLE-3 on Llama-3.1-8B", 2.6, 131072, [1024, 8192, 32768, 131072]);
+  full("dspark", "DSpark on Qwen3.8-Flash-Next", 5, 262144, [1024, 4096, 16384, 65536, 262144]);
+
+  const serving = (key, name, xmax, top) => {
+    const d = SERVING[key], w = d.line1, h = d.line4, wl = w[w.length - 1], hl = h[h.length - 1];
+    const per = p => `N = ${p[2]} · ${Math.round(p[0])} tok/s per user · ${p[1].toLocaleString("en-US")} tok/s in total`;
+    chart(document.querySelector(`[data-p="${key}"]`), {
+      label: `Total throughput against per-user speed as concurrent requests grow, on ${name}`,
+      x: { min: 0, max: xmax, ticks: [0, 200, 400, 600], text: v => v, name: "Per-user speed (tok/s)" },
+      y: { min: 0, max: top, ticks: Array.from({ length: Math.floor(top / 2000) + 1 }, (_, i) => i * 2000), text: v => v ? v / 1000 + "K" : "0", name: "Total throughput (tok/s)" },
+      series: [
+        { name: "HiDraft", color: O, points: h, end: { dx: 9, dy: -4, text: p => "N = " + p[2] } },
+        { name: "No overlap", color: T, points: d.line3 },
+        { name: "DFlash2 (window)", color: B, points: w },
+        { name: "No offload", color: K, dash: true, points: d.line2, end: { dx: 10, dy: 4, text: p => "N = " + p[2] } },
+      ],
+      band: [0, 1],
+      arrows: [  /* the gain over the window: peak throughput at the largest N, and single-request speed at N = 1 */
+        { from: [wl[0], wl[1]], to: [wl[0], hl[1]], guide: [wl[0], hl[1], hl[0], hl[1]], text: (hl[1] / wl[1]).toFixed(1) + "×", dx: -7, dy: 4, anchor: "end" },
+        { from: [w[0][0], w[0][1]], to: [h[0][0], w[0][1]], guide: [h[0][0], w[0][1], h[0][0], h[0][1]], text: (h[0][0] / w[0][0]).toFixed(1) + "×", dx: 0, dy: -8, anchor: "middle" },
+      ],
+      tip: per,
+    });
+  };
+  serving("alb", "AgentLongBench", 720, 4750);
+  serving("lp", "LongProc", 800, 6900);
+})();
 </script>
 <script>window.MathJax = { tex: { inlineMath: [["\\(", "\\)"]], displayMath: [["\\[", "\\]"]] }, svg: { fontCache: "global" } };</script>
 <script async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js"></script>
