@@ -182,6 +182,7 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .demo-top .seg, .demo-top .demo-cap { flex: 1; }
 /* line charts drawn in the page (Figures 5 and 6): two panels, recessive axes, a tooltip on the nearest point */
 .plots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 30px; }
+.plots.one { grid-template-columns: minmax(0, 600px); justify-content: center; }
 .plot { position: relative; min-width: 0; }
 .plot-title { font-size: 0.875rem; font-weight: 600; margin-bottom: 4px; }
 .plot-title span { font-weight: 400; color: var(--ink-3); }
@@ -197,9 +198,6 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .plot .dot { stroke: var(--bg); stroke-width: 1.5; }
 .plot .dot.hollow { fill: var(--bg); stroke: var(--ink); stroke-width: 1.8; }
 .plot .dot.hot { stroke: var(--ink); stroke-width: 2; }
-.plot .ring { fill: none; stroke-width: 2; }
-.plot .ring.hot { stroke-width: 3; }
-.keys i.ring { background: none; box-sizing: border-box; border: 2px solid #f2a23a; border-radius: 50%; }
 .plot-tip { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 12px)); padding: 6px 9px; border-radius: 8px; background: var(--ink); color: #ffffff; font-size: 0.75rem; line-height: 1.45; white-space: nowrap; opacity: 0; transition: opacity .12s; }
 .plot-tip b { font-weight: 600; }
 .keys i.dash { background: none !important; height: 0; width: 16px; border-top: 2px dashed var(--ink); border-radius: 0; }
@@ -350,16 +348,15 @@ table.acc th[colspan] { text-align: center; }
 
   <section id="system">
     <h2>Hierarchical drafter KV</h2>
-    <p>Selecting from the whole context requires the drafter KV for the whole context, which is the memory that the window was meant to save. Kept on the GPU, it grows with the context like the KV of a full-attention drafter and crowds out the target's KV cache. For eight 256K-token requests on Qwen3.8-27B, the DSpark drafter<sup><a href="#r1">1</a></sup> holds 40 GiB of drafter KV, 64× its footprint at 4K, and its draft steps take 2.22× longer; DFlash2's 2K window stays at 0.31 GiB (Figure 4).</p>
+    <p>Selection can pick any earlier page, so it needs the drafter KV for the whole context, not only for the window. Kept on the GPU, that is exactly the memory the window was meant to save. With eight 256K-token requests, DFlash2 holds 0.31 GiB of drafter KV with its 2K window and 40 GiB for the whole context (Figure 4), which crowds out the target's KV cache.</p>
     <div class="card demo" id="plot-cost">
-      <div class="stage plots">
-        <div class="plot" data-p="kv"><p class="plot-title">(a) Drafter KV on the GPU <span>computed from the KV sizes</span></p></div>
-        <div class="plot" data-p="ms"><p class="plot-title">(b) Drafting time per step <span>measured</span></p></div>
+      <div class="stage plots one">
+        <div class="plot" data-p="kv"><p class="plot-title">Drafter KV on the GPU <span>eight concurrent requests</span></p></div>
       </div>
-      <div class="keys"><span><i style="background:#8e5bc0"></i>DSpark, full attention</span><span><i style="background:#3f9e9a"></i>EAGLE-3, full attention</span><span><i style="background:#7c88a6"></i>MTP head, full attention</span><span><i style="background:#5a8fd8"></i>DFlash2, 2K window</span><span><i class="ring"></i>DFlash2 + HiDraft</span></div>
+      <div class="keys"><span><i style="background:#8e5bc0"></i>full KV, the whole context: what selection needs</span><span><i style="background:#5a8fd8"></i>sliding window, the newest 2,048 tokens</span></div>
     </div>
-    <p class="figcap"><b>Figure 4.</b> What a drafter's KV costs on Qwen3.8-27B with eight concurrent requests. (a) Drafter KV held on the GPU; EAGLE-3 and the MTP head have the same KV size per token, so their lines coincide. (b) Drafting time per step. Both grow with the context for full-attention drafters, and stay flat for DFlash2 with its 2K window and with HiDraft, at 0.31 GiB of drafter KV.</p>
-    <p>HiDraft keeps the drafter KV in two tiers (Figure 5). Every page of drafter KV is written to a page store in host DRAM as it is produced, and a small paged pool on the GPU holds only the local window and the selected pages. The drafter reads the pool through a page table, so a new selection changes table entries and moves no KV inside the pool. The drafter's GPU memory therefore no longer grows with the context.</p>
+    <p class="figcap"><b>Figure 4.</b> The drafter KV that has to be on the GPU, with a sliding window and for the whole context, computed from DFlash2's KV size of 20,480 bytes per token for eight concurrent requests. The window's KV has a fixed size; the full KV grows with every token of context.</p>
+    <p>HiDraft resolves this by keeping the drafter KV in two tiers (Figure 5). Every page of drafter KV is written to a page store in host DRAM as it is produced, and a small paged pool on the GPU holds only the local window and the selected pages. The drafter reads the pool through a page table, so a new selection changes table entries and moves no KV inside the pool. The drafter's GPU memory therefore no longer grows with the context.</p>
     <div class="card demo" id="demo-step">
       <div class="demo-top">
         <p class="demo-cap" id="st-cap" aria-live="polite">The target verifies the last draft, layer by layer.</p>
@@ -374,7 +371,7 @@ table.acc th[colspan] { text-align: center; }
       </div>
       <div class="keys"><span><i style="background:#7c88a6"></i>target layer, verifying</span><span><i style="background:#2a7f7b"></i>scoring layer</span><span><i style="background:#3f9e9a"></i>scan</span><span><i style="background:#f2a23a"></i>selected page, fetch</span><span><i style="background:#5a8fd8"></i>newest pages</span><span><i style="background:#2c4a8c"></i>draft</span></div>
     </div>
-    <p class="figcap"><b>Figure 5.</b> The hierarchical drafter KV in one decoding step, with three ways to schedule it (illustrative: page counts and durations are not to scale). Time runs left to right in the lanes. (a) Scoring at the last layer waits for the scan and the fetch. (b) Keeping all drafter KV on the GPU avoids the fetch, at the cost of the memory in Figure 4. (c) HiDraft scores at a middle layer, so the selected pages move from the page store into the GPU pool while the remaining layers verify.</p>
+    <p class="figcap"><b>Figure 5.</b> The hierarchical drafter KV in one decoding step, with three ways to schedule it (illustrative: page counts and durations are not to scale). Time runs left to right in the lanes. (a) Scoring at the last layer waits for the scan and the fetch. (b) Keeping the full drafter KV on the GPU avoids the fetch, at the cost of the memory in Figure 4. (c) HiDraft scores at a middle layer, so the selected pages move from the page store into the GPU pool while the remaining layers verify.</p>
     <p>Fetching pages from the page store takes time, and scoring at a middle layer hides it. The scores from the middle layer select as well as those from the last layer (on Qwen3.8-27B, an acceptance length of 9.73 against 9.74), and they are available while the rest of the verification pass is still running, which is the time that the scan and the fetch need: lane (c) of Figure 5. With 32 concurrent requests in SGLang<sup><a href="#r7">7</a></sup>, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end. In Hibana, our inference engine for the DGX Spark, the scoring layer of Inkling-2-Mini is reached 36.9 ms into a 61.4 ms verification pass, and the selected pages are in memory 17.7 ms before the pass ends.</p>
   </section>
 
@@ -922,16 +919,15 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
       });
       const dots = [];
       spec.series.forEach(s => {
-        const path = s.ring ? null : el(svg, "path", { class: "line", d: "M" + s.points.map(p => x(p[0]) + "," + y(p[1])).join("L"), stroke: s.color });
-        if (s.ring) ;  /* markers only: a second method measured at the same points */
-        else if (s.dash) path.setAttribute("stroke-dasharray", "5 4");
+        const path = el(svg, "path", { class: "line", d: "M" + s.points.map(p => x(p[0]) + "," + y(p[1])).join("L"), stroke: s.color });
+        if (s.dash) path.setAttribute("stroke-dasharray", "5 4");
         else if (first && !still) {  /* the first time, the line is drawn from left to right */
           const len = path.getTotalLength();
           path.style.cssText = `stroke-dasharray:${len};stroke-dashoffset:${len}`;
           requestAnimationFrame(() => requestAnimationFrame(() => { path.style.transition = "stroke-dashoffset 1s ease-out"; path.style.strokeDashoffset = "0"; }));
         }
         s.points.forEach(p => dots.push({ s, p, cx: x(p[0]), cy: y(p[1]),
-          node: el(svg, "circle", s.ring ? { class: "ring", cx: x(p[0]), cy: y(p[1]), r: 6.5, stroke: s.color } : s.dash ? { class: "dot hollow", cx: x(p[0]), cy: y(p[1]), r: 4, stroke: s.color } : { class: "dot", cx: x(p[0]), cy: y(p[1]), r: small ? 3 : 4, fill: s.color }) }));
+          node: el(svg, "circle", s.dash ? { class: "dot hollow", cx: x(p[0]), cy: y(p[1]), r: 4, stroke: s.color } : { class: "dot", cx: x(p[0]), cy: y(p[1]), r: small ? 3 : 4, fill: s.color }) }));
         if (s.end) { const p = s.points[s.points.length - 1]; el(svg, "text", { class: "note", x: x(p[0]) + s.end.dx, y: y(p[1]) + s.end.dy, "text-anchor": s.end.anchor || "start" }, s.end.text(p)); }
       });
       first = false;
@@ -956,20 +952,18 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   const ACCEPT = [{"target":"Qwen3.8-Flash-Next","RULER":{"native":[[1024,4.89],[2048,5.17],[4096,4.5],[8192,4.13],[16384,3.86],[32768,3.79],[65536,3.7],[131072,3.6],[262144,3.64]],"select":[[1024,4.89],[2048,5.2],[4096,5.12],[8192,5.11],[16384,4.88],[32768,4.98],[65536,4.92],[131072,4.76],[262144,4.81]],"ref":5.17,"drop":30},"MRCR":{"native":[[8192,5.37],[16384,4.54],[32768,4.59],[65536,3.45],[131072,3.98],[262144,3.61]],"select":[[8192,5.99],[16384,5.89],[32768,6.59],[65536,5.47],[131072,5.91],[262144,5.11]],"ref":5.37,"drop":33}},{"target":"Qwen3.8-27B","RULER":{"native":[[1024,5.4],[2048,5.32],[4096,4.51],[8192,4.17],[16384,3.77],[32768,3.51],[65536,3.55],[131072,3.43],[262144,3.28]],"select":[[1024,5.39],[2048,5.29],[4096,5.3],[8192,5.32],[16384,5.25],[32768,5.15],[65536,5.16],[131072,5.16],[262144,5.03]],"ref":5.32,"drop":38},"MRCR":{"native":[[8192,6.42],[16384,4.96],[32768,4.15],[65536,4.26],[131072,4.12],[262144,4.08]],"select":[[8192,7.04],[16384,6.75],[32768,6.62],[65536,6.79],[131072,6.71],[262144,6.82]],"ref":6.42,"drop":36}},{"target":"Qwen4-35B-A3B","RULER":{"native":[[1024,5.22],[2048,5.28],[4096,4.39],[8192,3.97],[16384,3.61],[32768,3.44],[65536,3.42],[131072,3.41],[262144,3.35]],"select":[[1024,5.24],[2048,5.27],[4096,5.19],[8192,5.05],[16384,4.89],[32768,4.86],[65536,4.75],[131072,4.63],[262144,4.48]],"ref":5.28,"drop":37},"MRCR":{"native":[[8192,5.88],[16384,4.39],[32768,3.78],[65536,3.43],[131072,3.4],[262144,3.37]],"select":[[8192,6.86],[16384,6.32],[32768,5.72],[65536,4.77],[131072,4.91],[262144,4.55]],"ref":5.88,"drop":43}},{"target":"GLM-5.3-Flash","RULER":{"native":[[1024,5.24],[2048,5.4],[4096,5.05],[8192,4.81],[16384,4.63],[32768,4.71],[65536,4.61],[131072,4.52],[262144,4.34]],"select":[[1024,5.25],[2048,5.39],[4096,5.49],[8192,5.59],[16384,5.59],[32768,5.54],[65536,5.49],[131072,5.34],[262144,5.27]],"ref":5.4,"drop":20},"MRCR":{"native":[[8192,5.9],[16384,4.88],[32768,4.59],[65536,4.33],[131072,4.11],[262144,3.96]],"select":[[8192,6.78],[16384,6.83],[32768,6.49],[65536,6.62],[131072,6.26],[262144,5.32]],"ref":5.9,"drop":33}},{"target":"Inkling-2-Mini","RULER":{"native":[[1024,4.83],[2048,4.74],[4096,4.32],[8192,3.94],[16384,3.8],[32768,3.72],[65536,3.73],[131072,3.66],[262144,3.6]],"select":[[1024,4.83],[2048,4.77],[4096,4.8],[8192,4.75],[16384,4.69],[32768,4.56],[65536,4.62],[131072,4.58],[262144,4.76]],"ref":4.74,"drop":24},"MRCR":{"native":[[8192,4.1],[16384,4.16],[32768,4.36],[65536,3.86],[131072,3.84],[262144,3.49]],"select":[[8192,4.76],[16384,5.08],[32768,5.53],[65536,5.5],[131072,5.49],[262144,5.58]],"ref":4.1,"drop":15}}];  /* per target and benchmark: [context tokens, acceptance length] of the native drafter and with selection, its short-context level, its decline at 256K in % */
   const P = "#8e5bc0", O = "#f2a23a", B = "#5a8fd8", T = "#3f9e9a", K = "#1d1d1f";
   const tokens = v => v / 1024 + "K";
-  const COST = {"kv":{"eagle3":[[4096,0.125],[8192,0.25],[16384,0.5],[32768,1.0],[65536,2.0],[131072,4.0],[262144,8.0]],"mtp":[[4096,0.125],[8192,0.25],[16384,0.5],[32768,1.0],[65536,2.0],[131072,4.0],[262144,8.0]],"dspark":[[4096,0.625],[8192,1.25],[16384,2.5],[32768,5.0],[65536,10.0],[131072,20.0],[262144,40.0]],"dflash2":[[4096,0.312],[8192,0.312],[16384,0.312],[32768,0.312],[65536,0.312],[131072,0.312],[262144,0.312]]},"ms":{"eagle3":[[4096,1.087],[8192,1.138],[16384,1.21],[32768,1.372],[65536,1.659],[131072,2.111],[262144,3.107]],"mtp":[[4096,0.72],[8192,0.74],[16384,0.766],[32768,0.815],[65536,0.909],[131072,1.063],[262144,1.425]],"dspark":[[4096,1.254],[8192,1.3],[16384,1.363],[32768,1.475],[65536,1.692],[131072,2.087],[262144,2.783]],"dflash2":[[4096,1.059],[8192,1.073],[16384,1.083],[32768,1.064],[65536,1.059],[131072,1.073],[262144,1.115]]}};  /* eight concurrent requests on Qwen3.8-27B: [context tokens, drafter KV on the GPU in GiB], and [context tokens, drafting ms per step] */
-  const S2 = "#7c88a6";
-  const cost = (key, name, top, step, unit, digits, ends) => chart(document.querySelector(`[data-p="${key}"]`), {
-    label: `${name} against context length for five drafters on Qwen3.8-27B with eight concurrent requests`,
-    x: { log: true, min: 3000, max: 360000, ticks: [4096, 16384, 65536, 262144], text: tokens, name: "Context length (tokens)" },
-    y: { min: 0, max: top, ticks: Array.from({ length: Math.floor(top / step) + 1 }, (_, i) => i * step), text: v => v, name: name + " (" + unit + ")" },
-    series: [["dspark", "DSpark, full attention", P], ["eagle3", "EAGLE-3, full attention", T], ["mtp", "MTP head, full attention", S2], ["dflash2", "DFlash2, 2K window", B]]
-      .map(([k, label, color]) => ({ name: label, color, points: COST[key][k],
-        end: ends[k] && { dx: -8, dy: ends[k], anchor: "end", text: q => +q[1].toFixed(2) + " " + unit } }))
-      .concat([{ name: "DFlash2 + HiDraft", color: O, ring: true, points: COST[key].dflash2 }]),
-    tip: q => tokens(q[0]) + " tokens · " + q[1].toFixed(digits) + " " + unit,
+  const KV_BYTES = 20480, WINDOW = 2048, REQUESTS = 8;  /* DFlash2: 5 layers x 8 KV heads x 128, keys and values in BF16 */
+  const gib = tokens_held => +(REQUESTS * tokens_held * KV_BYTES / 2 ** 30).toFixed(4);
+  const lengths = [4096, 8192, 16384, 32768, 65536, 131072, 262144];
+  chart(document.querySelector('[data-p="kv"]'), {
+    label: "Drafter KV on the GPU against context length for eight requests: the full KV grows to 40 GiB, the sliding window stays at 0.31 GiB",
+    x: { log: true, min: 3000, max: 360000, ticks: [4096, 16384, 65536, 262144], text: tokens, name: "Context length of each request (tokens)" },
+    y: { min: 0, max: 44, ticks: [0, 10, 20, 30, 40], text: v => v, name: "GiB" },
+    series: [{ name: "Full KV", color: P, points: lengths.map(n => [n, gib(n)]), end: { dx: -9, dy: 4, anchor: "end", text: q => q[1] + " GiB" } },
+             { name: "Sliding window", color: B, points: lengths.map(n => [n, gib(Math.min(n, WINDOW))]), end: { dx: 0, dy: -11, anchor: "end", text: q => +q[1].toFixed(2) + " GiB" } }],
+    band: [0, 1],
+    tip: q => tokens(q[0]) + " tokens · " + +q[1].toFixed(2) + " GiB",
   });
-  cost("kv", "Drafter KV on the GPU", 42, 10, "GiB", 2, { dspark: 4, mtp: -9 });
-  cost("ms", "Drafting time per step", 3.5, 1, "ms", 2, {});
   const multi = document.querySelector("#plot-accept .multi");
   if (multi) ACCEPT.forEach((a, i) => {  /* a block per target: its name, then one small chart per benchmark */
     const box = document.createElement("div");
