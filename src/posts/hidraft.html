@@ -73,6 +73,7 @@ sup a { text-decoration: none; color: var(--accent); font-size: 0.8em; font-vari
 .plate { background: var(--bg); border-radius: 12px; overflow: hidden; }
 .plate img { display: block; width: 100%; height: auto; }
 .plate.pad { padding: 22px 24px; }  /* the paper's figures are cropped to their ink */
+.plate.narrow img { width: min(100%, 560px); margin-inline: auto; }  /* a single-column figure keeps the wide ones' type size */
 .figcap { font-size: 0.9375rem; color: var(--ink-2); line-height: 1.5; margin-top: -4px; }
 .figcap b { color: var(--ink); font-weight: 600; }
 .chip { font: 500 0.78rem/1 var(--f-body); padding: 7px 12px; border-radius: 999px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
@@ -132,19 +133,6 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .keys span { display: inline-flex; align-items: center; gap: 7px; }
 .keys i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 
-/* the schedule: two lanes drawn left to right at the same pace */
-.tl-lane { position: relative; display: grid; gap: 3px; overflow: hidden; border-radius: 4px; }
-.tl-run { display: flex; height: 26px; }
-.tl-run.sub { height: 18px; }
-.tl-run span { height: 100%; border-right: 2px solid var(--bg); border-radius: 4px; box-sizing: border-box; }
-.tl-run .v { background: #7c88a6; } .tl-run .r { background: #c3c9d8; } .tl-run .s { background: #3f9e9a; } .tl-run .f { background: #f2a23a; } .tl-run .d { background: #2c4a8c; }
-.tl-run .saved { border: 1.5px dashed var(--ink-3); font-size: 0.75rem; line-height: 23px; text-align: center; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
-.tl-lane::after { content: ""; position: absolute; inset: 0; background: rgb(255 255 255 / 82%); transform-origin: right; animation: tl-reveal 6.5s linear infinite; }
-@keyframes tl-reveal { from { transform: scaleX(1); } 72%, to { transform: scaleX(0); } }
-.tl-axis { grid-column: 2; position: relative; display: flex; justify-content: space-between; font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--ink-3); margin-top: -6px; }
-.tl-axis span[style] { position: absolute; transform: translateX(-50%); }
-.keys i.spare { border: 1.5px dashed var(--ink-3); box-sizing: border-box; }
-
 /* bar explorers: a row per method, values at the bar ends, a choice above */
 .seg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8125rem; color: var(--ink-2); }
 .seg button { font: 500 0.8125rem/1 var(--f-body); padding: 8px 13px; border-radius: 999px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
@@ -170,9 +158,7 @@ details.fold summary:hover { color: var(--ink); }
   .st-row, .bx-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .st-lab { text-align: left; }
   .st-lab b { display: inline; margin-right: 6px; }
-  .tl-axis { grid-column: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .tl-lane::after { display: none; } }
 /*__SIDE_CSS__*/
 table.acc { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 0.92rem; margin: 10px 0 6px; }
 table.acc th { font: 600 0.8rem var(--f-body); color: var(--ink-3); text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
@@ -255,35 +241,11 @@ table.acc th[colspan] { text-align: center; }
 
   <section id="system">
     <h2>Keep the Rest off the GPU</h2>
-    <p>Selecting from the whole context means keeping the drafter's KV for the whole context, which is the memory the window was meant to save. HiDraft keeps it in two tiers. Every page of drafter KV is written to a page store off the GPU, and a small paged pool on the GPU holds only the pages being read. The drafter's GPU memory no longer grows with the context.</p>
-    <p>Fetching pages back takes time, so HiDraft hides it. The scores come from a middle layer of the target, so the scan and the fetch run while the remaining layers are still verifying. Figure 3 shows a measured step of Inkling-2-Mini in <a href="https://github.com/sharar-project/hibana" target="_blank" rel="noopener">Hibana</a>, our inference engine for the DGX Spark, where the page store is the SSD. The selected pages are in memory 17.7 ms before the verification pass ends.</p>
-    <div class="card demo">
-      <div class="stage">
-        <div class="st-row"><p class="st-lab"><b>Target</b>one verification pass</p>
-          <div class="tl-lane"><div class="tl-run"><span class="v" style="width:60.1%"></span><span class="r" style="width:39.9%"></span></div>
-            <div class="tl-run sub"><span style="width:60.1%"></span><span class="s" style="width:2.44%"></span><span class="f" style="width:8.47%"></span><span class="saved" style="width:28.83%">17.7 ms</span></div></div></div>
-        <div class="st-row"><div class="tl-axis"><span>0</span><span style="left:60.1%">36.9 ms</span><span>61.4 ms</span></div></div>
-      </div>
-      <div class="keys"><span><i style="background:#7c88a6"></i>verify, up to the scoring layer</span><span><i style="background:#c3c9d8"></i>remaining layers</span><span><i style="background:#3f9e9a"></i>scan, 1.5 ms</span><span><i style="background:#f2a23a"></i>page loads from the SSD, 5.2 ms</span><span><i class="spare"></i>to spare before the next draft</span></div>
-    </div>
-    <p class="figcap"><b>Figure 3.</b> One decoding step of Inkling-2-Mini in Hibana on a DGX Spark, to scale (means over 2,947 steps, one request). The scoring layer is reached 36.9 ms into the 61.4 ms verification pass. The scan and the page loads then run beside the remaining layers; at the 95th percentile the loads take 11.7 ms.</p>
-    <p>The measured cost is small in both systems. In SGLang<sup><a href="#r7">7</a></sup> with host DRAM as the page store and 32 concurrent requests, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end (Figure 4). In Hibana, a step on RULER and MRCR is 0.3 to 0.7 ms longer than with the window, and with four requests the Inkling-2-Mini drafter uses 2.25 GiB of GPU memory, against 2.22 GiB with the window.</p>
-    <div class="card demo" id="demo-lat">
-      <div class="seg" role="group" aria-label="Concurrent requests"><span>Concurrent requests</span></div>
-      <div class="stage"></div>
-      <details class="fold"><summary>Show as a table</summary>
-        <div class="tablewrap"><table class="acc">
-          <thead><tr><th>Step latency (ms)</th><th>N = 1</th><th>N = 8</th><th>N = 18</th><th>N = 24</th><th>N = 32</th></tr></thead>
-          <tbody>
-            <tr><td>DFlash2, 2K window</td><td>9.9</td><td>18.7</td><td>28.1</td><td>32.5</td><td>39.1</td></tr>
-            <tr><td><b>HiDraft</b></td><td>9.9</td><td>18.9</td><td>29.0</td><td>34.0</td><td>41.8</td></tr>
-            <tr><td>HiDraft, fetch not overlapped</td><td>10.0</td><td>19.9</td><td>33.1</td><td>41.3</td><td>52.2</td></tr>
-            <tr><td>HiDraft, all drafter KV on the GPU</td><td>9.8</td><td>18.9</td><td>28.6</td><td>out of memory</td><td>out of memory</td></tr>
-          </tbody>
-        </table></div>
-      </details>
-    </div>
-    <p class="figcap"><b>Figure 4.</b> Step latency on LongProc for Qwen3.8-Flash-Next with DFlash2 (lower is better). Pick the number of concurrent requests. The three HiDraft variants reach an acceptance length of about 7.1, against 4.3 for the window.</p>
+    <p>Selecting from the whole context means keeping the drafter's KV for the whole context, which is the memory the window was meant to save. HiDraft keeps it in two tiers. Every page of drafter KV is written to a page store in host DRAM, and a small paged pool on the GPU holds only the pages being read. The drafter's GPU memory no longer grows with the context.</p>
+    <p>Fetching pages back takes time, so HiDraft hides it. The scores come from a middle layer of the target, so the scan and the fetch run while the remaining layers are still verifying (Figure 3).</p>
+    <div class="card"><div class="plate pad narrow"><img src="{{IMG:hidraft-timeline.png}}" alt="Three schedules from a verification pass to the next draft: sequential scan and fetch, no offload, and HiDraft with the scan and fetch overlapping the remaining target layers" width="1185" height="843" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 3.</b> From a verification pass to the next draft (schematic, not to scale). (a) Scoring after the pass waits for the scan and the fetch. (b) Keeping all drafter KV on the GPU avoids the fetch. (c) HiDraft runs the scan and the fetch while the remaining layers verify.</p>
+    <p>The measured cost is small. With 32 concurrent requests in SGLang<sup><a href="#r7">7</a></sup>, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end.</p>
   </section>
 
   <section id="results">
@@ -309,24 +271,24 @@ table.acc th[colspan] { text-align: center; }
         </table></div>
       </details>
     </div>
-    <p class="figcap"><b>Figure 5.</b> Mean decode speedup over the target alone on the eight workloads. Pick a target. For Inkling-2-Mini, the DSpark row is its built-in drafter, and it has no MTP head.</p>
+    <p class="figcap"><b>Figure 4.</b> Mean decode speedup over the target alone on the eight workloads. Pick a target. For Inkling-2-Mini, the DSpark row is its built-in drafter, and it has no MTP head.</p>
     <ul class="list">
       <li><b>Every pair gets faster.</b> Across the eleven drafter–target pairs, the mean speedup rises from 2.47× to 3.36×.</li>
-      <li><b>The gain follows the workload.</b> On retrieval and agent traces (RULER v2, MRCR, AgentLongBench), DFlash2 on Qwen3.8-27B goes from 3.01×–3.34× to 6.22×–7.90×, up to 2.6× faster than its window. The shorter SPEED-Bench prompts gain modestly, because most of what they need is already inside the window (Figure 6).</li>
-      <li><b>It beats full attention at long context.</b> On Qwen3.8-Flash-Next, the full-attention DSpark drafter slows down beyond 16K tokens; with HiDraft it decodes 45% faster at 256K. EAGLE-3<sup><a href="#r8">8</a></sup> on Llama-3.1-8B, which is slower than the target alone from 8K on, returns to 1.54×–1.80× (Figure 7, left).</li>
-      <li><b>It serves more requests.</b> HiDraft serves 2.2× more concurrent requests than the same selection with all drafter KV on the GPU. Against the plain window, its peak throughput is 2.3× higher on AgentLongBench and 1.6× higher on LongProc (Figure 7, right).</li>
+      <li><b>The gain follows the workload.</b> On retrieval and agent traces (RULER v2, MRCR, AgentLongBench), DFlash2 on Qwen3.8-27B goes from 3.01×–3.34× to 6.22×–7.90×, up to 2.6× faster than its window. The shorter SPEED-Bench prompts gain modestly, because most of what they need is already inside the window (Figure 5).</li>
+      <li><b>It beats full attention at long context.</b> On Qwen3.8-Flash-Next, the full-attention DSpark drafter slows down beyond 16K tokens; with HiDraft it decodes 45% faster at 256K. EAGLE-3<sup><a href="#r8">8</a></sup> on Llama-3.1-8B, which is slower than the target alone from 8K on, returns to 1.54×–1.80× (Figure 6, left).</li>
+      <li><b>It serves more requests.</b> HiDraft serves 2.2× more concurrent requests than the same selection with all drafter KV on the GPU. Against the plain window, its peak throughput is 2.3× higher on AgentLongBench and 1.6× higher on LongProc (Figure 6, right).</li>
     </ul>
     <div class="card"><div class="plate pad"><img src="{{IMG:hidraft-grid.png}}" alt="Decode speedup over the target alone for each drafter with its 2K window and with HiDraft, on four targets and eight workloads" width="2438" height="1956" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 6.</b> Every workload: decode speedup over the target alone with the 2K window (blue) and with HiDraft (orange; the label is its gain over the window). Each row has its own y-axis.</p>
+    <p class="figcap"><b>Figure 5.</b> Every workload: decode speedup over the target alone with the 2K window (blue) and with HiDraft (orange; the label is its gain over the window). Each row has its own y-axis.</p>
     <div class="card pair">
       <div class="plate pad"><img src="{{IMG:hidraft-full-attention.png}}" alt="Decode speedup against context length on RULER for EAGLE-3 on Llama-3.1-8B and DSpark on Qwen3.8-Flash-Next, with full attention and with HiDraft" width="1122" height="628" loading="lazy"></div>
       <div class="plate pad"><img src="{{IMG:hidraft-serving.png}}" alt="Total throughput against per-user speed across concurrent requests on AgentLongBench and LongProc" width="1171" height="804" loading="lazy"></div>
     </div>
-    <p class="figcap"><b>Figure 7.</b> Left: two full-attention drafters on RULER, as released and with HiDraft. Right: total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next as concurrent requests \(N\) grow, on AgentLongBench (ALB) and LongProc.</p>
+    <p class="figcap"><b>Figure 6.</b> Left: two full-attention drafters on RULER, as released and with HiDraft. Right: total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next as concurrent requests \(N\) grow, on AgentLongBench (ALB) and LongProc.</p>
     <p>The <a href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">paper</a> has the full setup, an ablation of each part of the selection, and a comparison with refreshing the selection less often.</p>
 
-    <h3>On one DGX Spark, in Hibana</h3>
-    <p>The numbers above are the paper's. HiDraft also runs in Hibana on a single DGX Spark. There, Inkling-2-Mini with its DFlash2 drafter decodes 43% to 61% faster on the long-context benchmarks RULER v2 and MRCR v2, and 37% to 43% faster on 16K SPEED-Bench prompts, with the same output as before.</p>
+    <h3>On one DGX Spark, in Sharar</h3>
+    <p>The numbers above are the paper's, measured in SGLang. We also prototyped HiDraft in <a href="{{ROOT}}projects/sharar/">Sharar</a>, our inference engine for the DGX Spark. <b>HiDraft has not landed in Sharar yet</b>: the numbers below are from a development branch. There, Inkling-2-Mini with its DFlash2 drafter decodes 43% to 61% faster on the long-context benchmarks RULER v2 and MRCR v2, and 37% to 43% faster on 16K SPEED-Bench prompts, with the same output as before.</p>
     <div class="card demo" id="demo-spark">
       <div class="seg" role="group" aria-label="Measure"></div>
       <div class="stage"></div>
@@ -348,7 +310,7 @@ table.acc th[colspan] { text-align: center; }
         </table></div>
       </details>
     </div>
-    <p class="figcap"><b>Figure 8.</b> Inkling-2-Mini with its DFlash2 drafter in Hibana, on one DGX Spark (NVIDIA GB10). Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
+    <p class="figcap"><b>Figure 7.</b> Inkling-2-Mini with its DFlash2 drafter in a development branch of Sharar, on one DGX Spark (NVIDIA GB10). Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
   </section>
 
   <section id="bibtex">
@@ -469,8 +431,8 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   }, { threshold: 0.35 }).observe(stage);
 })();
 
-/* The bar figures: rows of bars for one choice at a time. Figures 4 and 5 hold the paper's Tables 2 and 1;
-   Figure 8 holds our Hibana runs of Inkling-2-Mini on a DGX Spark. */
+/* The bar figures: rows of bars for one choice at a time. Figure 4 holds the paper's Table 1; Figure 7 holds our
+   runs of Inkling-2-Mini in a development branch of Sharar on a DGX Spark. */
 (() => {
   const explorer = (id, choices, start, view) => {  /* view(choice) -> { rows, scale, text(value) } */
     const root = document.getElementById(id);
@@ -516,17 +478,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
     rows: Object.entries(SPEED[t]).map(([name, v]) => pair(name,
       t === "Inkling-2-Mini" && name === "DSpark" ? "built-in drafter" : name === "MTP head" && t === "Mean of four" ? "three targets" : "", v, "no MTP head")) }));
 
-  const N = ["1", "8", "18", "24", "32"];
-  const LAT = [  /* Table 2: step latency in ms on LongProc, by concurrent requests */
-    { name: "DFlash2, 2K window", note: "no far context", ms: [9.9, 18.7, 28.1, 32.5, 39.1] },
-    { name: "HiDraft", note: "offload + overlap", ms: [9.9, 18.9, 29.0, 34.0, 41.8], ours: true },
-    { name: "Fetch not overlapped", note: "waits for verification", ms: [10.0, 19.9, 33.1, 41.3, 52.2] },
-    { name: "All drafter KV on the GPU", note: "no offload", ms: [9.8, 18.9, 28.6, null, null] },
-  ];
-  explorer("demo-lat", N, "32", n => ({ scale: 52.2, text: x => x.toFixed(1) + " ms",
-    rows: LAT.map(r => ({ name: r.name, note: r.note, bars: [{ value: r.ms[N.indexOf(n)], ours: r.ours, missing: "out of memory" }] })) }));
-
-  const SPARK = [  /* Inkling-2-Mini in Hibana on one DGX Spark: [window, HiDraft] decode tok/s, then acceptance length */
+  const SPARK = [  /* Inkling-2-Mini in Sharar on one DGX Spark: [window, HiDraft] decode tok/s, then acceptance length */
     ["RULER v2", "32K context", [62.3, 96.6], [3.82, 5.96]],
     ["RULER v2", "64K context", [61.6, 88.3], [3.90, 5.67]],
     ["MRCR v2", "32K context", [59.8, 96.6], [3.62, 5.91]],
