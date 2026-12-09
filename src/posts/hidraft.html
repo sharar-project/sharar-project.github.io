@@ -141,7 +141,9 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .tl-run .saved { border: 1.5px dashed var(--ink-3); font-size: 0.75rem; line-height: 23px; text-align: center; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
 .tl-lane::after { content: ""; position: absolute; inset: 0; background: rgb(255 255 255 / 82%); transform-origin: right; animation: tl-reveal 6.5s linear infinite; }
 @keyframes tl-reveal { from { transform: scaleX(1); } 72%, to { transform: scaleX(0); } }
-.tl-axis { grid-column: 2; display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--ink-3); margin-top: -6px; }
+.tl-axis { grid-column: 2; position: relative; display: flex; justify-content: space-between; font-size: 0.75rem; font-variant-numeric: tabular-nums; color: var(--ink-3); margin-top: -6px; }
+.tl-axis span[style] { position: absolute; transform: translateX(-50%); }
+.keys i.spare { border: 1.5px dashed var(--ink-3); box-sizing: border-box; }
 
 /* bar explorers: a row per method, values at the bar ends, a choice above */
 .seg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.8125rem; color: var(--ink-2); }
@@ -253,21 +255,19 @@ table.acc th[colspan] { text-align: center; }
 
   <section id="system">
     <h2>Keep the Rest off the GPU</h2>
-    <p>Selecting from the whole context means keeping the drafter's KV for the whole context, which is the memory the window was meant to save. HiDraft keeps it in two tiers. Every page of drafter KV is written to a page store in host DRAM, and a small paged pool on the GPU holds only the pages being read. The drafter's GPU memory no longer grows with the context.</p>
-    <p>Fetching pages from DRAM takes time, so HiDraft hides it. The scores come from a middle layer of the target, so the scan and the fetch run while the remaining layers are still verifying.</p>
+    <p>Selecting from the whole context means keeping the drafter's KV for the whole context, which is the memory the window was meant to save. HiDraft keeps it in two tiers. Every page of drafter KV is written to a page store off the GPU, and a small paged pool on the GPU holds only the pages being read. The drafter's GPU memory no longer grows with the context.</p>
+    <p>Fetching pages back takes time, so HiDraft hides it. The scores come from a middle layer of the target, so the scan and the fetch run while the remaining layers are still verifying. Figure 3 shows a measured step of Inkling-2-Mini in <a href="https://github.com/sharar-project/hibana" target="_blank" rel="noopener">Hibana</a>, our inference engine for the DGX Spark, where the page store is the SSD. The selected pages are in memory 17.7 ms before the verification pass ends.</p>
     <div class="card demo">
       <div class="stage">
-        <div class="st-row"><p class="st-lab"><b>Select after verifying</b>the next draft waits</p>
-          <div class="tl-lane"><div class="tl-run"><span class="v" style="width:58%"></span><span class="s" style="width:8%"></span><span class="f" style="width:14%"></span><span class="d" style="width:12%"></span></div></div></div>
-        <div class="st-row"><p class="st-lab"><b>HiDraft</b>scan and fetch overlap</p>
-          <div class="tl-lane"><div class="tl-run"><span class="v" style="width:34%"></span><span class="r" style="width:24%"></span><span class="d" style="width:12%"></span><span class="saved" style="width:22%">saved</span></div>
-            <div class="tl-run sub"><span style="width:34%"></span><span class="s" style="width:8%"></span><span class="f" style="width:14%"></span></div></div></div>
-        <div class="st-row"><div class="tl-axis"><span>verification starts</span><span>time →</span></div></div>
+        <div class="st-row"><p class="st-lab"><b>Target</b>one verification pass</p>
+          <div class="tl-lane"><div class="tl-run"><span class="v" style="width:60.1%"></span><span class="r" style="width:39.9%"></span></div>
+            <div class="tl-run sub"><span style="width:60.1%"></span><span class="s" style="width:2.44%"></span><span class="f" style="width:8.47%"></span><span class="saved" style="width:28.83%">17.7 ms</span></div></div></div>
+        <div class="st-row"><div class="tl-axis"><span>0</span><span style="left:60.1%">36.9 ms</span><span>61.4 ms</span></div></div>
       </div>
-      <div class="keys"><span><i style="background:#7c88a6"></i>verify, up to the scoring layer</span><span><i style="background:#c3c9d8"></i>remaining layers</span><span><i style="background:#3f9e9a"></i>scan</span><span><i style="background:#f2a23a"></i>fetch from DRAM</span><span><i style="background:#2c4a8c"></i>next draft</span></div>
+      <div class="keys"><span><i style="background:#7c88a6"></i>verify, up to the scoring layer</span><span><i style="background:#c3c9d8"></i>remaining layers</span><span><i style="background:#3f9e9a"></i>scan, 1.5 ms</span><span><i style="background:#f2a23a"></i>page loads from the SSD, 5.2 ms</span><span><i class="spare"></i>to spare before the next draft</span></div>
     </div>
-    <p class="figcap"><b>Figure 3.</b> From a verification pass to the next draft (schematic, not to scale). HiDraft scores at a middle layer, so the scan and the fetch finish while the target is still verifying.</p>
-    <p>The measured cost is small. With 32 concurrent requests, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end.</p>
+    <p class="figcap"><b>Figure 3.</b> One decoding step of Inkling-2-Mini in Hibana on a DGX Spark, to scale (means over 2,947 steps, one request). The scoring layer is reached 36.9 ms into the 61.4 ms verification pass. The scan and the page loads then run beside the remaining layers; at the 95th percentile the loads take 11.7 ms.</p>
+    <p>The measured cost is small in both systems. In SGLang<sup><a href="#r7">7</a></sup> with host DRAM as the page store and 32 concurrent requests, a HiDraft step takes 41.8 ms, against 39.1 ms for the plain window and 52.2 ms when the fetch waits for verification to end (Figure 4). In Hibana, a step on RULER and MRCR is 0.3 to 0.7 ms longer than with the window, and with four requests the Inkling-2-Mini drafter uses 2.25 GiB of GPU memory, against 2.22 GiB with the window.</p>
     <div class="card demo" id="demo-lat">
       <div class="seg" role="group" aria-label="Concurrent requests"><span>Concurrent requests</span></div>
       <div class="stage"></div>
@@ -288,7 +288,7 @@ table.acc th[colspan] { text-align: center; }
 
   <section id="results">
     <h2>Results</h2>
-    <p>We implemented HiDraft in SGLang<sup><a href="#r7">7</a></sup> and tested four targets with their DFlash2, DSpark and MTP drafters on eight workloads. Speedups are over the target decoding alone.</p>
+    <p>In SGLang on H100 GPUs, we tested four targets with their DFlash2, DSpark and MTP drafters on eight workloads. Speedups are over the target decoding alone.</p>
     <div class="card demo" id="demo-speed">
       <div class="seg" role="group" aria-label="Target"></div>
       <div class="stage"></div>
@@ -324,6 +324,31 @@ table.acc th[colspan] { text-align: center; }
     </div>
     <p class="figcap"><b>Figure 7.</b> Left: two full-attention drafters on RULER, as released and with HiDraft. Right: total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next as concurrent requests \(N\) grow, on AgentLongBench (ALB) and LongProc.</p>
     <p>The <a href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">paper</a> has the full setup, an ablation of each part of the selection, and a comparison with refreshing the selection less often.</p>
+
+    <h3>On one DGX Spark, in Hibana</h3>
+    <p>The numbers above are the paper's. HiDraft also runs in Hibana on a single DGX Spark. There, Inkling-2-Mini with its DFlash2 drafter decodes 43% to 61% faster on the long-context benchmarks RULER v2 and MRCR v2, and 37% to 43% faster on 16K SPEED-Bench prompts, with the same output as before.</p>
+    <div class="card demo" id="demo-spark">
+      <div class="seg" role="group" aria-label="Measure"></div>
+      <div class="stage"></div>
+      <div class="keys"><span><i style="background:#c7c7cc"></i>2K sliding window</span><span><i style="background:var(--accent)"></i>with HiDraft</span></div>
+      <details class="fold"><summary>Show as a table</summary>
+        <div class="tablewrap"><table class="acc">
+          <thead>
+            <tr><th rowspan="2">Workload</th><th colspan="2">Decode tok/s</th><th colspan="2">Acceptance length</th></tr>
+            <tr><th>Window</th><th>+ HiDraft</th><th>Window</th><th>+ HiDraft</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>RULER v2, 32K</td><td>62.3</td><td>96.6</td><td>3.82</td><td>5.96</td></tr>
+            <tr><td>RULER v2, 64K</td><td>61.6</td><td>88.3</td><td>3.90</td><td>5.67</td></tr>
+            <tr><td>MRCR v2, 32K</td><td>59.8</td><td>96.6</td><td>3.62</td><td>5.91</td></tr>
+            <tr><td>MRCR v2, 64K</td><td>57.4</td><td>91.6</td><td>3.59</td><td>5.75</td></tr>
+            <tr><td>SPEED-Bench 16K, thinking off</td><td>57.2</td><td>78.1</td><td>3.51</td><td>4.82</td></tr>
+            <tr><td>SPEED-Bench 16K, thinking on</td><td>55.8</td><td>80.0</td><td>3.41</td><td>4.91</td></tr>
+          </tbody>
+        </table></div>
+      </details>
+    </div>
+    <p class="figcap"><b>Figure 8.</b> Inkling-2-Mini with its DFlash2 drafter in Hibana, on one DGX Spark (NVIDIA GB10). Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
   </section>
 
   <section id="bibtex">
@@ -444,15 +469,17 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   }, { threshold: 0.35 }).observe(stage);
 })();
 
-/* Figures 4 and 5: rows of bars for one choice at a time. The numbers are the paper's Tables 1 and 2. */
+/* The bar figures: rows of bars for one choice at a time. Figures 4 and 5 hold the paper's Tables 2 and 1;
+   Figure 8 holds our Hibana runs of Inkling-2-Mini on a DGX Spark. */
 (() => {
-  const explorer = (id, choices, start, rows, scale, unit) => {
+  const explorer = (id, choices, start, view) => {  /* view(choice) -> { rows, scale, text(value) } */
     const root = document.getElementById(id);
     if (!root) return;
     const seg = root.querySelector(".seg"), stage = root.querySelector(".stage");
     const draw = choice => {
+      const v = view(choice);
       seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.c === choice)));
-      rows(choice).forEach((r, i) => {
+      v.rows.forEach((r, i) => {
         let line = stage.children[i];
         if (!line) {
           line = document.createElement("div"); line.className = "bx-row";
@@ -463,8 +490,8 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
         r.bars.forEach((b, k) => {
           const bar = line.lastChild.children[k];
           bar.className = "bx-bar" + (b.ours ? " ours" : "") + (b.value == null ? " na" : "");
-          bar.firstChild.style.setProperty("--f", b.value == null ? 0 : b.value / scale);
-          bar.lastChild.textContent = b.value == null ? b.missing : b.value.toFixed(unit === "×" ? 2 : 1) + (unit === "×" ? "×" : " " + unit);
+          bar.firstChild.style.setProperty("--f", b.value == null ? 0 : b.value / v.scale);
+          bar.lastChild.textContent = b.value == null ? b.missing : v.text(b.value);
         });
       });
     };
@@ -476,17 +503,18 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
     });
     draw(start);
   };
+  const pair = (name, note, v, missing) => ({ name, note, bars: [{ value: v[0], missing }, { value: v[1], ours: true, missing: "" }] });
 
-  const SPEED = {  /* Table 1: [2K window, with HiDraft] */
+  const SPEED = {  /* Table 1: [2K window, with HiDraft], speedup over the target alone */
     "Mean of four":       { DFlash2: [2.82, 4.04], DSpark: [2.35, 3.26], "MTP head": [2.17, 2.58] },
     "Qwen3.8-27B":        { DFlash2: [3.44, 5.72], DSpark: [3.32, 4.76], "MTP head": [2.43, 2.92] },
     "Qwen3.8-Flash-Next": { DFlash2: [2.94, 3.88], DSpark: [2.22, 3.52], "MTP head": [2.21, 2.57] },
     "GLM-5.3-Flash":      { DFlash2: [2.69, 3.42], DSpark: [2.10, 2.26], "MTP head": [1.87, 2.26] },
     "Inkling-2-Mini":     { DFlash2: [2.21, 3.12], DSpark: [1.74, 2.49], "MTP head": [null, null] },
   };
-  explorer("demo-speed", Object.keys(SPEED), "Mean of four", t => Object.entries(SPEED[t]).map(([name, v]) => ({
-    name, note: t === "Inkling-2-Mini" && name === "DSpark" ? "built-in drafter" : name === "MTP head" && t === "Mean of four" ? "three targets" : "",
-    bars: [{ value: v[0], missing: "no MTP head" }, { value: v[1], ours: true, missing: "" }] })), 5.72, "×");
+  explorer("demo-speed", Object.keys(SPEED), "Mean of four", t => ({ scale: 5.72, text: x => x.toFixed(2) + "×",
+    rows: Object.entries(SPEED[t]).map(([name, v]) => pair(name,
+      t === "Inkling-2-Mini" && name === "DSpark" ? "built-in drafter" : name === "MTP head" && t === "Mean of four" ? "three targets" : "", v, "no MTP head")) }));
 
   const N = ["1", "8", "18", "24", "32"];
   const LAT = [  /* Table 2: step latency in ms on LongProc, by concurrent requests */
@@ -495,8 +523,20 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
     { name: "Fetch not overlapped", note: "waits for verification", ms: [10.0, 19.9, 33.1, 41.3, 52.2] },
     { name: "All drafter KV on the GPU", note: "no offload", ms: [9.8, 18.9, 28.6, null, null] },
   ];
-  explorer("demo-lat", N, "32", n => LAT.map(r => ({ name: r.name, note: r.note,
-    bars: [{ value: r.ms[N.indexOf(n)], ours: r.ours, missing: "out of memory" }] })), 52.2, "ms");
+  explorer("demo-lat", N, "32", n => ({ scale: 52.2, text: x => x.toFixed(1) + " ms",
+    rows: LAT.map(r => ({ name: r.name, note: r.note, bars: [{ value: r.ms[N.indexOf(n)], ours: r.ours, missing: "out of memory" }] })) }));
+
+  const SPARK = [  /* Inkling-2-Mini in Hibana on one DGX Spark: [window, HiDraft] decode tok/s, then acceptance length */
+    ["RULER v2", "32K context", [62.3, 96.6], [3.82, 5.96]],
+    ["RULER v2", "64K context", [61.6, 88.3], [3.90, 5.67]],
+    ["MRCR v2", "32K context", [59.8, 96.6], [3.62, 5.91]],
+    ["MRCR v2", "64K context", [57.4, 91.6], [3.59, 5.75]],
+    ["SPEED-Bench", "16K, thinking off", [57.2, 78.1], [3.51, 4.82]],
+    ["SPEED-Bench", "16K, thinking on", [55.8, 80.0], [3.41, 4.91]],
+  ];
+  explorer("demo-spark", ["Decode tok/s", "Acceptance length"], "Decode tok/s", m => m === "Decode tok/s"
+    ? { scale: 96.6, text: x => x.toFixed(1) + " tok/s", rows: SPARK.map(r => pair(r[0], r[1], r[2])) }
+    : { scale: 5.96, text: x => x.toFixed(2), rows: SPARK.map(r => pair(r[0], r[1], r[3])) });
 })();
 </script>
 <script>window.MathJax = { tex: { inlineMath: [["\\(", "\\)"]], displayMath: [["\\[", "\\]"]] }, svg: { fontCache: "global" } };</script>
