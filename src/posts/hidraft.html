@@ -203,6 +203,19 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .plot-tip { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 12px)); padding: 6px 9px; border-radius: 8px; background: var(--ink); color: #ffffff; font-size: 0.75rem; line-height: 1.45; white-space: nowrap; opacity: 0; transition: opacity .12s; }
 .plot-tip b { font-weight: 600; }
 .keys i.dash { background: none !important; height: 0; width: 16px; border-top: 2px dashed var(--ink); border-radius: 0; }
+.multi { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 14px; }
+.tgt { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.tgt .plot-title { font-size: 0.8125rem; margin: 0; }
+.multi-x { text-align: center; font-size: 0.75rem; color: var(--ink-2); margin-top: -4px; }
+.plot .win { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 5 3; }
+.keys i.dash.soft { border-top-color: var(--ink-3); }
+.keys i.dots { background: none; height: 0; width: 16px; border-top: 2px dotted var(--ink-3); border-radius: 0; }
+@media (max-width: 900px) { .multi { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .multi { grid-template-columns: minmax(0, 1fr); }
+  .tgt { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tgt .plot-title { grid-column: 1 / -1; }
+}
 /* bar explorers: a row per method, values at the bar ends, a choice above */
 .segs { display: grid; gap: 8px; }
 .seg { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.8125rem; color: var(--ink-3); }
@@ -302,8 +315,13 @@ table.acc th[colspan] { text-align: center; }
     </div>
     <p class="figcap"><b>Figure 1.</b> One step of speculative decoding on a retrieval prompt (illustrative text). The drafter proposes a block of tokens; the target verifies them in one forward pass, keeps them up to the first mismatch, and contributes its own token at that position. A drafter that cannot read the far page gets the number wrong, and the step keeps one token instead of six.</p>
     <p>A full-attention drafter keeps KV for the entire prefix on the GPU, and this cost grows with the context: for eight 256K-token requests on Qwen3.8-27B, the DSpark drafter<sup><a href="#r1">1</a></sup> needs 40 GiB for its KV alone. Recent drafters such as EAGLE-4<sup><a href="#r2">2</a></sup>, Windowed-MTP<sup><a href="#r3">3</a></sup> and DFlash2<sup><a href="#r4">4</a></sup> therefore attend only to a sliding window of the newest tokens. The cost is acceptance length: once the context that the next tokens depend on leaves the window, drafted tokens are rejected earlier. Across five targets, DFlash2 loses 20–38% of its acceptance length on RULER<sup><a href="#r5">5</a></sup> and 15–43% on MRCR<sup><a href="#r6">6</a></sup> by 256K tokens (Figure 2).</p>
-    <div class="card"><div class="plate pad"><img src="{{IMG:hidraft-accept-drop.png}}" alt="Acceptance length of DFlash2 against context length on RULER and MRCR for five targets, with its sliding window and with selected far pages" width="2122" height="998" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 2.</b> Acceptance length of DFlash2 against context length, on RULER (top) and MRCR (bottom). Blue: the drafter with its 2K sliding window, labelled with its decline at 256K. Orange: the same read budget, filled with selected far pages.</p>
+    <div class="card demo" id="plot-accept">
+      <div class="stage multi"></div>
+      <p class="multi-x">Context length (tokens)</p>
+      <div class="keys"><span><i style="background:#5a8fd8"></i>native drafter, 2K window</span><span><i style="background:#f2a23a"></i>with selection</span><span><i class="dots"></i>short-context level</span><span><i class="dash soft"></i>2K window</span></div>
+      <noscript><div class="plate pad"><img src="{{IMG:hidraft-accept-drop.png}}" alt="Acceptance length of DFlash2 against context length on RULER and MRCR for five targets, with its sliding window and with selected far pages" width="2122" height="998"></div></noscript>
+    </div>
+    <p class="figcap"><b>Figure 2.</b> Acceptance length of DFlash2 against context length on five targets, on RULER and MRCR. Blue: the native drafter with its 2K sliding window, labelled with its decline at 256K relative to the dotted short-context level (2K on RULER, 8K on MRCR). Orange: the same read budget, filled with selected far pages.</p>
   </section>
 
   <section id="method">
@@ -757,7 +775,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
 })();
 </script>
 <script>
-/* Figures 5 and 6: the paper's line charts, drawn in the page from the paper's data. Each chart is rebuilt to the
+/* Figures 2, 5 and 6: the paper's line charts, drawn in the page from the paper's data. Each chart is rebuilt to the
    width of its panel, so the type keeps its size on a phone. Pointing at the chart names the nearest point. */
 (() => {
   const NS = "http://www.w3.org/2000/svg";
@@ -778,7 +796,8 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
       const W = host.clientWidth;
       if (!W || W === width) return;
       width = W;
-      const H = Math.round(Math.max(226, Math.min(306, W * 0.7))), m = { l: 40, r: 16, t: 30, b: 42 };
+      const small = spec.compact, H = small ? Math.round(Math.max(120, Math.min(150, W * 0.84))) : Math.round(Math.max(226, Math.min(306, W * 0.7)));
+      const m = small ? { l: 20, r: 8, t: 22, b: 22 } : { l: 40, r: 16, t: 30, b: 42 };
       const lin = (v, a, b) => (v - a) / (b - a), fx = spec.x.log ? Math.log2 : v => v;
       const x = v => m.l + lin(fx(v), fx(spec.x.min), fx(spec.x.max)) * (W - m.l - m.r);
       const y = v => H - m.b - lin(v, spec.y.min, spec.y.max) * (H - m.t - m.b);
@@ -789,19 +808,20 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
       el(el(el(svg, "defs", {}), "marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }), "path", { d: "M0,1 L10,5 L0,9 z", fill: "#86868b" });
       spec.y.ticks.forEach(v => {
         if (v > spec.y.min) el(svg, "line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) });
-        el(svg, "text", { class: "tick", x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, spec.y.text(v));
+        el(svg, "text", { class: "tick", x: m.l - (small ? 5 : 8), y: y(v) + 4, "text-anchor": "end" }, spec.y.text(v));
       });
       spec.x.ticks.forEach(v => {
         el(svg, "line", { class: "axis", x1: x(v), x2: x(v), y1: H - m.b, y2: H - m.b + 4 });
-        el(svg, "text", { class: "tick", x: x(v), y: H - m.b + 18, "text-anchor": "middle" }, spec.x.text(v));
+        el(svg, "text", { class: "tick", x: x(v), y: H - m.b + (small ? 16 : 18), "text-anchor": "middle" }, spec.x.text(v));
       });
       el(svg, "line", { class: "axis", x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b });
-      el(svg, "text", { class: "lab", x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle" }, spec.x.name);
+      if (spec.x.name) el(svg, "text", { class: "lab", x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle" }, spec.x.name);
       el(svg, "text", { class: "lab", x: 0, y: 11 }, spec.y.name);
       if (spec.ref) {
         el(svg, "line", { class: "ref", x1: m.l, x2: W - m.r, y1: y(spec.ref.at), y2: y(spec.ref.at) });
-        el(svg, "text", { class: "lab", x: W - m.r, y: y(spec.ref.at) - 5, "text-anchor": "end" }, spec.ref.name);
+        if (spec.ref.name) el(svg, "text", { class: "lab", x: W - m.r, y: y(spec.ref.at) - 5, "text-anchor": "end" }, spec.ref.name);
       }
+      if (spec.mark) el(svg, "line", { class: "win", x1: x(spec.mark), x2: x(spec.mark), y1: m.t, y2: H - m.b });
       if (spec.band) {  /* the area between two series: what the upper one gains */
         const [a, b] = spec.band.map(i => spec.series[i].points);
         el(svg, "path", { d: "M" + a.map(p => x(p[0]) + "," + y(p[1])).join("L") + "L" + b.slice().reverse().map(p => x(p[0]) + "," + y(p[1])).join("L") + "Z", fill: spec.series[spec.band[0]].color, opacity: 0.16 });
@@ -821,7 +841,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
           requestAnimationFrame(() => requestAnimationFrame(() => { path.style.transition = "stroke-dashoffset 1s ease-out"; path.style.strokeDashoffset = "0"; }));
         }
         s.points.forEach(p => dots.push({ s, p, cx: x(p[0]), cy: y(p[1]),
-          node: el(svg, "circle", s.dash ? { class: "dot hollow", cx: x(p[0]), cy: y(p[1]), r: 4, stroke: s.color } : { class: "dot", cx: x(p[0]), cy: y(p[1]), r: 4, fill: s.color }) }));
+          node: el(svg, "circle", s.dash ? { class: "dot hollow", cx: x(p[0]), cy: y(p[1]), r: 4, stroke: s.color } : { class: "dot", cx: x(p[0]), cy: y(p[1]), r: small ? 3 : 4, fill: s.color }) }));
         if (s.end) { const p = s.points[s.points.length - 1]; el(svg, "text", { class: "note", x: x(p[0]) + s.end.dx, y: y(p[1]) + s.end.dy, "text-anchor": s.end.anchor || "start" }, s.end.text(p)); }
       });
       first = false;
@@ -834,7 +854,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
         if (!best) return leave();
         dots.forEach(d => d.node.classList.toggle("hot", d === best));
         tip.innerHTML = "<b>" + best.s.name + "</b><br>" + spec.tip(best.p);
-        tip.style.left = Math.max(70, Math.min(W - 70, best.cx)) + "px"; tip.style.top = svg.offsetTop + best.cy + "px"; tip.style.opacity = "1";
+        tip.style.left = Math.max(Math.min(70, W / 2), Math.min(W - Math.min(70, W / 2), best.cx)) + "px"; tip.style.top = svg.offsetTop + best.cy + "px"; tip.style.opacity = "1";
       });
     };
     new ResizeObserver(draw).observe(host);
@@ -843,8 +863,31 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
 
   const FULL = {"eagle3":[[1024,2.2,2.15],[2048,2.08,2.05],[4096,1.03,1.8],[8192,0.82,1.66],[16384,0.76,1.64],[32768,0.8,1.67],[65536,0.79,1.65],[131072,0.81,1.54]],"dspark":[[1024,3.78,3.76],[2048,3.9,3.9],[4096,3.85,3.85],[8192,3.82,3.87],[16384,3.75,3.86],[32768,3.63,3.85],[65536,3.28,3.87],[131072,2.91,3.75],[262144,2.59,3.76]]};  /* [context tokens, full attention, with HiDraft]: decode speedup over the target alone */
   const SERVING = {"alb":{"line1":[[266.6,267,1],[196.0,784,4],[140.5,1124,8],[130.2,1302,10],[101.0,1616,16],[83.1,1828,22]],"line2":[[640.1,640,1],[436.6,1747,4],[330.1,2641,8],[305.1,3051,10]],"line3":[[623.5,623,1],[423.9,1696,4],[305.6,2445,8],[272.2,2722,10],[203.3,3252,16],[168.0,3695,22]],"line4":[[640.1,640,1],[441.5,1766,4],[331.2,2650,8],[300.3,3003,10],[230.0,3681,16],[189.3,4164,22]]},"lp":{"line1":[[414.7,415,1],[219.5,1756,8],[146.2,2632,18],[126.4,3033,24],[104.9,3358,32],[87.7,3510,40]],"line2":[[715.2,715,1],[372.1,2977,8],[245.7,4422,18]],"line3":[[701.5,702,1],[354.0,2832,8],[212.5,3824,18],[170.5,4093,24],[134.8,4314,32],[107.3,4290,40]],"line4":[[713.1,713,1],[371.9,2975,8],[242.8,4370,18],[207.1,4970,24],[168.4,5388,32],[139.6,5584,40]]}};  /* per method: [per-user tok/s, total tok/s, concurrent requests] */
+  const ACCEPT = [{"target":"Qwen3.8-Flash-Next","RULER":{"native":[[1024,4.89],[2048,5.17],[4096,4.5],[8192,4.13],[16384,3.86],[32768,3.79],[65536,3.7],[131072,3.6],[262144,3.64]],"select":[[1024,4.89],[2048,5.2],[4096,5.12],[8192,5.11],[16384,4.88],[32768,4.98],[65536,4.92],[131072,4.76],[262144,4.81]],"ref":5.17,"drop":30},"MRCR":{"native":[[8192,5.37],[16384,4.54],[32768,4.59],[65536,3.45],[131072,3.98],[262144,3.61]],"select":[[8192,5.99],[16384,5.89],[32768,6.59],[65536,5.47],[131072,5.91],[262144,5.11]],"ref":5.37,"drop":33}},{"target":"Qwen3.8-27B","RULER":{"native":[[1024,5.4],[2048,5.32],[4096,4.51],[8192,4.17],[16384,3.77],[32768,3.51],[65536,3.55],[131072,3.43],[262144,3.28]],"select":[[1024,5.39],[2048,5.29],[4096,5.3],[8192,5.32],[16384,5.25],[32768,5.15],[65536,5.16],[131072,5.16],[262144,5.03]],"ref":5.32,"drop":38},"MRCR":{"native":[[8192,6.42],[16384,4.96],[32768,4.15],[65536,4.26],[131072,4.12],[262144,4.08]],"select":[[8192,7.04],[16384,6.75],[32768,6.62],[65536,6.79],[131072,6.71],[262144,6.82]],"ref":6.42,"drop":36}},{"target":"Qwen4-35B-A3B","RULER":{"native":[[1024,5.22],[2048,5.28],[4096,4.39],[8192,3.97],[16384,3.61],[32768,3.44],[65536,3.42],[131072,3.41],[262144,3.35]],"select":[[1024,5.24],[2048,5.27],[4096,5.19],[8192,5.05],[16384,4.89],[32768,4.86],[65536,4.75],[131072,4.63],[262144,4.48]],"ref":5.28,"drop":37},"MRCR":{"native":[[8192,5.88],[16384,4.39],[32768,3.78],[65536,3.43],[131072,3.4],[262144,3.37]],"select":[[8192,6.86],[16384,6.32],[32768,5.72],[65536,4.77],[131072,4.91],[262144,4.55]],"ref":5.88,"drop":43}},{"target":"GLM-5.3-Flash","RULER":{"native":[[1024,5.24],[2048,5.4],[4096,5.05],[8192,4.81],[16384,4.63],[32768,4.71],[65536,4.61],[131072,4.52],[262144,4.34]],"select":[[1024,5.25],[2048,5.39],[4096,5.49],[8192,5.59],[16384,5.59],[32768,5.54],[65536,5.49],[131072,5.34],[262144,5.27]],"ref":5.4,"drop":20},"MRCR":{"native":[[8192,5.9],[16384,4.88],[32768,4.59],[65536,4.33],[131072,4.11],[262144,3.96]],"select":[[8192,6.78],[16384,6.83],[32768,6.49],[65536,6.62],[131072,6.26],[262144,5.32]],"ref":5.9,"drop":33}},{"target":"Inkling-2-Mini","RULER":{"native":[[1024,4.83],[2048,4.74],[4096,4.32],[8192,3.94],[16384,3.8],[32768,3.72],[65536,3.73],[131072,3.66],[262144,3.6]],"select":[[1024,4.83],[2048,4.77],[4096,4.8],[8192,4.75],[16384,4.69],[32768,4.56],[65536,4.62],[131072,4.58],[262144,4.76]],"ref":4.74,"drop":24},"MRCR":{"native":[[8192,4.1],[16384,4.16],[32768,4.36],[65536,3.86],[131072,3.84],[262144,3.49]],"select":[[8192,4.76],[16384,5.08],[32768,5.53],[65536,5.5],[131072,5.49],[262144,5.58]],"ref":4.1,"drop":15}}];  /* per target and benchmark: [context tokens, acceptance length] of the native drafter and with selection, its short-context level, its decline at 256K in % */
   const P = "#8e5bc0", O = "#f2a23a", B = "#5a8fd8", T = "#3f9e9a", K = "#1d1d1f";
   const tokens = v => v / 1024 + "K";
+  const multi = document.querySelector("#plot-accept .multi");
+  if (multi) ACCEPT.forEach((a, i) => {  /* a block per target: its name, then one small chart per benchmark */
+    const box = document.createElement("div");
+    box.className = "tgt"; box.innerHTML = '<p class="plot-title"></p>'; box.firstChild.textContent = a.target;
+    multi.appendChild(box);
+    ["RULER", "MRCR"].forEach(bench => {
+      const d = a[bench], host = document.createElement("div"), first = d.native[0][0];
+      host.className = "plot"; host.dataset.p = `acc-${i}-${bench}`;
+      box.appendChild(host);
+      const top = Math.max(d.ref, ...d.select.map(p => p[1])) * 1.14, step = top > 6.4 ? 3 : 2;
+      chart(host, {
+        compact: true, label: `Acceptance length of DFlash2 on ${a.target} against context length on ${bench}, native and with selection`,
+        x: { log: true, min: first / 1.25, max: 262144 * 1.25, ticks: bench === "RULER" ? [1024, 16384, 262144] : [8192, 32768, 262144], text: tokens },
+        y: { min: 0, max: top, ticks: Array.from({ length: Math.floor(top / step) + 1 }, (_, k) => k * step), text: v => v, name: bench },
+        ref: { at: d.ref }, mark: bench === "RULER" ? 2048 : 0,
+        series: [{ name: "With selection", color: O, points: d.select },
+                 { name: "Native drafter", color: B, points: d.native, end: { dx: 2, dy: 15, anchor: "end", text: () => "−" + d.drop + "%" } }],
+        band: [0, 1],
+        tip: p => tokens(p[0]) + " tokens · " + p[1].toFixed(2),
+      });
+    });
+  });
   const full = (key, name, top, last, ticks) => chart(document.querySelector(`[data-p="${key}"]`), {
     label: `Decode speedup over the target alone against context length, ${name}, with full attention and with HiDraft`,
     x: { log: true, min: 800, max: last * 1.26, ticks, text: tokens, name: "Context length (tokens)" },
