@@ -1,8 +1,8 @@
-<title>HiDraft: Plug-and-Play Patch for Enhancing Existing Draft Models on Long Context</title>
+<title>HiDraft: Long Context Speculative Decoding with Hierarchical Drafter KV</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="A training-free fix for drafters that lose accepted length at long context: the target's attention picks which far pages the drafter reads, within its 2,048-token budget.">
+<meta name="description" content="HiDraft gives sliding-window drafters distant context for long-context speculative decoding, training-free and lossless: the target's attention selects the pages the drafter reads, and the rest of the drafter's KV stays in host DRAM.">
 <meta name="post:topic" content="Speculative decoding">
-<meta name="post:summary" content="Drafters lose accepted length once the context outgrows their 2,048-token window. HiDraft lets the target's attention pick which far pages the drafter reads, with no retraining. On MRCR at 64K context, Qwen3.8-27B decodes 2.1&times; faster, losslessly.">
+<meta name="post:summary" content="Sliding-window drafters lose up to 43% of their acceptance length at 256K tokens. HiDraft lets the target's attention select the far pages the drafter reads and keeps the rest of the drafter's KV in host DRAM, with no retraining. DFlash2's mean decode speedup rises from 2.82&times; to 4.04&times;, losslessly.">
 <meta name="post:moved-from" content="draftselect">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap">
 <style>
@@ -57,6 +57,7 @@ code { font-family: var(--f-mono); font-size: 0.88em; }
 .links { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
 .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; font: 500 0.875rem/1 var(--f-body); text-decoration: none; border: 1px solid var(--ink); background: var(--ink); color: #ffffff; cursor: pointer; }
 .btn:hover { background: #000000; }
+.btn svg { width: 15px; height: 15px; }
 
 /* sections */
 section { padding-block: 44px 0; display: grid; gap: 16px; border-top: 1px solid var(--rule); margin-top: 44px; }
@@ -70,6 +71,8 @@ sup a { text-decoration: none; color: var(--accent); font-size: 0.8em; font-vari
 .card { background: var(--surface); border-radius: var(--radius); padding: 26px; min-width: 0; }
 .plate { background: var(--bg); border-radius: 12px; overflow: hidden; }
 .plate img { display: block; width: 100%; height: auto; }
+.plate.pad { padding: 22px 24px; }  /* the paper's figures are cropped to their ink */
+.plate.narrow img { width: min(100%, 560px); margin-inline: auto; }  /* single-column figures keep the wide ones' type size */
 .figcap { font-size: 0.9375rem; color: var(--ink-2); line-height: 1.5; margin-top: -4px; }
 .figcap b { color: var(--ink); font-weight: 600; }
 .chip { font: 500 0.78rem/1 var(--f-body); padding: 7px 12px; border-radius: 999px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2); cursor: pointer; white-space: nowrap; }
@@ -90,7 +93,7 @@ footer { margin-top: 88px; border-top: 1px solid var(--rule); padding-block: 26p
 footer b { color: var(--ink); font-family: var(--f-display); }
 
 @media (max-width: 760px) {
-  .card { padding: 12px; }
+  .card { padding: 12px; } .plate.pad { padding: 12px; }
   .nav-links { gap: 16px; } .nav-inner { gap: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } html { scroll-behavior: auto; } }
@@ -99,6 +102,9 @@ table.acc { border-collapse: collapse; width: 100%; font-variant-numeric: tabula
 table.acc th { font: 600 0.8rem var(--f-body); color: var(--ink-3); text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
 table.acc td { padding: 9px 10px; text-align: right; border-bottom: 1px solid var(--rule); }
 table.acc td:first-child, table.acc th:first-child { text-align: left; }
+table.acc th[colspan] { text-align: center; }
+.tablewrap { overflow-x: auto; }  /* wide tables scroll inside the column on a phone */
+.tablewrap table.acc { min-width: 560px; }
 </style>
 
 <nav class="nav" aria-label="Site">
@@ -111,125 +117,196 @@ table.acc td:first-child, table.acc th:first-child { text-align: left; }
 <!--__SIDEBAR__-->
 <div class="wrap" id="top">
   <header class="hero">
-    <h1>HiDraft: Plug-and-Play Patch for Enhancing Existing Draft Models on Long Context</h1>
+    <h1>HiDraft: Long Context Speculative Decoding with Hierarchical Drafter KV</h1>
     <p class="postdate" data-published="2026-11-30">Blog · November 2026 · updated December 2026</p>
-    <p class="authors">Po-Shen Chen<sup>*</sup>, Brian J Chan<sup>*</sup>, Chi-Chih Chang, Yahya Emara, Kai-Chiang Wu, Mohamed Abdelfattah</p>
-    <p class="affil">Cornell University, National Yang Ming Chiao Tung University · <sup>*</sup>Equal contribution</p>
+    <p class="authors">Po-Shen Chen<sup>1*</sup>, Brian J Chan<sup>1,2*</sup>, Chi-Chih Chang<sup>2*</sup>, Yahya Emara<sup>2</sup>, Hen-Hsen Huang<sup>3</sup>, Mohamed Abdelfattah<sup>2</sup>, Kai-Chiang Wu<sup>1</sup></p>
+    <p class="affil"><sup>1</sup>National Yang Ming Chiao Tung University · <sup>2</sup>Cornell University · <sup>3</sup>Institute of Information Science, Academia Sinica · <sup>*</sup>Equal contribution</p>
     <div class="links">
+      <a class="btn" href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>
+        Paper (PDF)</a>
+      <a class="btn" href="https://github.com/sharar-project/HiDraft" target="_blank" rel="noopener" title="The repository has the paper; the code is coming soon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
+        Code (soon)</a>
       <a class="btn" href="#bibtex">BibTeX</a>
     </div>
   </header>
 
   <section id="intro">
     <h2>Intro</h2>
-    <p>We introduce HiDraft, a plug-and-play patch for existing drafters. It is:</p>
+    <p>Speculative decoding drafters have moved to sliding-window attention. A drafter that reads only its newest 2,048 tokens keeps its KV memory and its drafting time constant at any context length. The price is draft quality: a window cannot read distant context, and at 256K tokens a windowed drafter loses up to 43% of its acceptance length.</p>
+    <p>We present HiDraft, which gives a sliding-window drafter distant context at the memory and drafting time of its window. It is:</p>
     <ul class="list">
       <li><b>Lossless.</b> The target still verifies every drafted token, so the output is exactly the target's own.</li>
-      <li><b>Training-free.</b> No new drafter and no fine-tuning: existing EAGLE-3, DFlash and DFlash2 checkpoints work as they are.</li>
+      <li><b>Training-free.</b> The drafter's weights are untouched. Existing DFlash2, DSpark, MTP and EAGLE-3 drafters work as released.</li>
+      <li><b>Cheap to serve.</b> In every verification pass, the target's attention selects the pages of distant context the drafter reads next. The rest of the drafter's KV stays in host DRAM, and the selected pages are fetched while verification is still running.</li>
     </ul>
-    <p>The gains are large. Accepted length rises by up to <b>2.5×</b> (EAGLE-3 on MRCR at 128K, 1.07 → 2.67), and DFlash2 on Qwen3.8-27B goes from 4.08 to 6.82 on MRCR at 256K. End to end, HiDraft speeds up lossless decoding by up to <b>2.1×</b> (+108.2%, Qwen3.8-27B on MRCR at 64K context).</p>
+    <div class="card"><div class="plate pad narrow"><img src="{{IMG:hidraft-overview.png}}" alt="What a drafter reads: a full-attention drafter reads all pages, a sliding window the newest 8 pages, and HiDraft 6 selected pages plus the 2 newest" width="1192" height="713" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 1.</b> What a drafter reads to draft the next tokens. One cell is a 64-token page; the counts are illustrative. A full-attention drafter reads every page, at a cost that grows with the context. A sliding window reads only the newest pages and misses the far pages the target attends to. HiDraft reads as many pages as the window: the newest ones plus those the target selects.</p>
+    <p>The main results, all measured in SGLang<sup><a href="#r12">12</a></sup> against the target decoding alone:</p>
+    <ul class="list">
+      <li><b>Faster than the window.</b> Across eleven drafter–target pairs, HiDraft raises the mean decode speedup from 2.47× to 3.36×. For DFlash2, the mean rises from 2.82× to 4.04×, and HiDraft decodes up to 2.6× faster than the sliding window.</li>
+      <li><b>Faster than full attention at long context.</b> On Qwen3.8-Flash-Next, the full-attention DSpark drafter decodes 45% faster with HiDraft at 256K tokens. EAGLE-3 on Llama-3.1-8B, which is slower than the target alone from 8K tokens on, returns to 1.54×–1.80× speedups up to 128K.</li>
+      <li><b>More concurrent requests.</b> HiDraft serves 2.2× more requests than the same selection with all drafter KV kept on the GPU, at a step latency close to the window's.</li>
+    </ul>
   </section>
 
   <section id="background">
-    <h2>What is Speculative Decoding</h2>
-    <p>In speculative decoding, a small drafter proposes the next few tokens, and the target model checks them all in one forward pass, keeping those that match its own output, so output quality is unchanged. One decoding step is drafting (one DFlash2 forward pass, or a chain of 7 EAGLE-3 passes in our runs) plus one target forward pass. We measure accepted length: the tokens kept per step (accepted drafts + 1). Popular drafters such as EAGLE-3<sup><a href="#r1">1</a></sup> and the latest DFlash2<sup><a href="#r2">2</a></sup> deliver promising speedups over autoregressive decoding.</p>
+    <h2>Why Drafters Moved to Sliding Windows</h2>
+    <p>In speculative decoding, a small drafter proposes the next few tokens and the target model verifies them in one forward pass, which preserves the target's output. The speedup grows with the acceptance length \(\tau\): the number of accepted draft tokens per step, plus the one token the target itself contributes. Drafters such as EAGLE-3<sup><a href="#r1">1</a></sup> and DFlash<sup><a href="#r2">2</a></sup> have raised this acceptance length, but they were developed and trained at contexts of a few thousand tokens, and the workloads they now serve are much longer.</p>
+    <p>A full-attention drafter keeps keys and values (KV) for the entire prefix on the GPU, next to the target's own cache. As a request grows, the drafter stores more KV and reads more of it on every draft step. For eight concurrent Qwen3.8-27B requests at 256K tokens each, the full-attention DSpark drafter<sup><a href="#r3">3</a></sup> needs 40 GiB of drafter KV alone, 64× its footprint at 4K, and its draft steps take 2.22× longer (Figure 2).</p>
+    <p>To bound this cost, recent drafters such as EAGLE-4<sup><a href="#r4">4</a></sup>, Windowed-MTP<sup><a href="#r5">5</a></sup> and DFlash2<sup><a href="#r6">6</a></sup> attend only to the newest \(W\) tokens. Once the window fills, each new token displaces an old one, so the cache size and the number of entries read per step stay fixed. In the same sweep, DFlash2's 2K window uses 0.31 GiB of drafter KV throughout, and its draft time at 256K is 1.05× its 4K value.</p>
+    <div class="card"><div class="plate pad narrow"><img src="{{IMG:hidraft-draft-cost.png}}" alt="Drafter KV on the GPU and drafting time per step against context length, for EAGLE-3, MTP, DSpark with full attention, DFlash2 with a window, and DFlash2 with HiDraft" width="1147" height="691" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 2.</b> Full-attention drafter cost on Qwen3.8-27B at eight concurrent requests. (a) Drafter KV on the GPU; the axis stops at 10 GiB, and DSpark reaches 40 GiB at 256K. (b) Drafting time per step. Both grow with context for EAGLE-3, MTP and DSpark, while DFlash2 with its 2K window and DFlash2 with HiDraft stay flat.</p>
   </section>
 
   <section id="challenge">
-    <h2>Existing Challenge: Drafters' Accepted Length Drops at Long Context</h2>
-    <p>Drafter’s quality can degrade on long context, below are three case studies. We first evaluate the EAGLE-3 drafter <code>lmsys/sglang-EAGLE3-LLaMA3.1-Instruct-8B</code> for Llama-3.1-8B-Instruct at different context lengths. Its RULER<sup><a href="#r4">4</a></sup> accepted length falls from 2.87 to 1.08: almost no drafted token is accepted.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig1a.png}}" alt="EAGLE-3 on Llama-3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 1a.</b> EAGLE-3 on Llama-3.1-8B-Instruct: accepted length vs context length. Hollow markers: fewer than 10 requests.</p>
-    <p>Next we look at DFlash2 with Qwen3.8-27B and Qwen3.8-Flash-Next, both Inco AI checkpoints, whose layers all use sliding-window attention. They do well up to their 2,048-token window, then also lose accepted length, though less than EAGLE-3: on RULER, accepted length falls from 5.17 (Flash-Next) and 5.32 (27B) to 3.64 and 3.28.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig1b.png}}" alt="DFlash2 on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 1b.</b> DFlash2 on Qwen3.8-Flash-Next and Qwen3.8-27B: accepted length vs context length. Hollow markers: fewer than 10 requests.</p>
-    <p>Last, we look at the original DFlash<sup><a href="#r5">5</a></sup> drafter for Qwen3.6-27B (<code>z-lab/Qwen3.6-27B-DFlash</code>). Four of its five layers read only the last 2,048 tokens, but its last layer attends to the whole KV cache, with positions up to 262,144. It drops anyway: on RULER from 7.51 to 3.34, and on MRCR<sup><a href="#r6">6</a></sup> from 11.03 to 3.99.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig1c.png}}" alt="z-lab DFlash on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 1c.</b> z-lab DFlash on Qwen3.6-27B: accepted length vs context length. Hollow markers: fewer than 10 requests.</p>
-    <p>The three drafters handle far tokens in different ways, and all three lose accepted length:</p>
-    <ol class="list">
-      <li>Full-KV layers read every token, but their attention gets spread through the long context.</li>
-      <li>Sliding-window layers read only the last 2,048 tokens, so they never see older ones.</li>
-    </ol>
-    <p>Tencent's DFly2<sup><a href="#r7">7</a></sup> also targets this drop. It trains a new drafter that reads the target's KV at the tokens the target's sparse-attention indexer picks, so it needs training and a target with such an indexer. Our work, HiDraft, needs neither.</p>
+    <h2>The Window Costs Acceptance Length at Long Context</h2>
+    <p>A short window is enough when the next tokens depend on recent text. Long-context generation often depends on information introduced tens of thousands of tokens earlier. Once that context leaves the drafter's 2K window, the drafter has to guess tokens that the target, which sees the full context, can still attend to directly. Drafts are rejected earlier and the acceptance length drops.</p>
+    <p>Figure 3 tracks acceptance length as the context grows on two retrieval benchmarks. Across five targets, native DFlash2 drafters lose 20–38% of their acceptance length from 2K to 256K on RULER<sup><a href="#r7">7</a></sup>, and 15–43% from 8K to 256K on MRCR<sup><a href="#r8">8</a></sup>.</p>
+    <div class="card"><div class="plate pad"><img src="{{IMG:hidraft-accept-drop.png}}" alt="Acceptance length of DFlash2 against context length on RULER and MRCR for five targets, native drafter and with selection" width="2122" height="998" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 3.</b> Acceptance length of DFlash2 on five targets across context lengths, on RULER (top) and MRCR (bottom). Blue: the native drafter with its 2K sliding window (dashed vertical line, top row). The percentages give its decline at 256K relative to the dotted reference level, taken at 2K on RULER and 8K on MRCR. Orange: far-context selection within the same 2K read budget.</p>
+    <p>The window saves GPU memory by discarding exactly the context that long prompts need. That context can be recovered inside the same budget. On 256K-token MRCR prompts for Qwen4-35B-A3B<sup><a href="#r9">9</a></sup>, replacing part of the recent window with pages the target selects raises acceptance length from 3.37 to 4.55, which recovers 47% of the drop.</p>
+    <p>So a drafter at long context faces a trade-off: full attention is expensive, and a sliding window loses the far context that acceptance length depends on. HiDraft removes this trade-off.</p>
   </section>
 
   <section id="method">
-    <h2>Plug and Play Fix: HiDraft</h2>
-    <p>We propose HiDraft, a simple, training-free method that recovers the accepted length of existing drafters at long context. The key technique is <b>token selection</b><sup><a href="#r8">8</a></sup>. For full-KV layers, HiDraft selects important tokens to focus attention on relevant information rather than spreading it across the entire context. For sliding-window layers, it provides access to crucial tokens beyond their local window, recovering otherwise inaccessible information.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig2.png}}" alt="What the drafter reads over three decoding steps: full KV, sliding window, and HiDraft" width="4103" height="1405" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 2.</b> What the drafter reads over three decoding steps. (c) HiDraft uses the target's attention to pick the pages the next draft pass reads; the local window shrinks to the newest 512 tokens, so the budget stays 2,048.</p>
-    <p>HiDraft keeps the drafter's 2,048-token budget and changes what fills it. The local window shrinks to the newest 512 tokens, and far pages of 64 tokens (up to 24 of them) fill the other 1,535 slots, placed just before it. Every distance the drafter sees stays under 2,048, so no retraining is needed. Decoding stays lossless: the target verifies every drafted token, so the output is exactly the target's own. Selection only changes how many drafted tokens are accepted, at the cost of one scan per step.</p>
-    <h3>Which far pages?</h3>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig3.png}}" alt="One step: the target&#x27;s queries score every page, the best pages are selected, and they are placed before the newest tokens" width="3916" height="1783" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 3.</b> How the pages are chosen. Rounded boxes are models (the target's layers, the draft model); square cells are KV pages. The scoring starts while the target is still in its forward pass: ① the middle layer's queries for the last 8 tokens score every page over that layer's cached keys; ② the highest-scoring pages are kept, best first, until 1,535 tokens are filled (the newest 512 tokens, the local window, cannot be picked); ③ the draft model's own KV of the picked pages is placed just before the local window, and the draft model reads both: at most 2,047 context tokens.</p>
-    <p>HiDraft gives the drafter sparse attention: the newest 512 tokens plus the KV pages the target cares most about. Every decoding step does three things (Figure 3):</p>
-    <p><b>① Estimate.</b> Target pass \(n\), the pass that verifies step \(n\)'s drafts, attends over the whole context. At one full-attention layer in the middle of the target we keep the queries of the last 8 committed tokens, \(\mathcal{Q}_n\). One scan compares them with that layer's cached keys, \(\mathcal{K}\), and gives each far page \(b\) a score:</p>
-    <div class="math">\[ s_b = \sum_{q \in \mathcal{Q}_n} \sum_{j \in b} \operatorname{softmax}_{j \in \mathcal{K},\ j \le \mathrm{pos}(q)}\!\left(\frac{q^\top k_j}{\sqrt{d}}\right) \]</div>
-    <p><b>② Select.</b> Take the pages in order of \(s_b\), best first, until 1,535 tokens are filled.</p>
-    <p><b>③ Place.</b> Draft pass \(n+1\) reads those pages, in position order, just before the newest 512 tokens. The pages take the positions right before those tokens, so each page keeps its inner distances. Every drafter layer reads the same pages.</p>
-    <p>In words, \(s_b\) is the attention the target's newest queries pay to page \(b\). The symbols:</p>
-    <ul class="list">
-      <li>\(\mathcal{Q}_n\): the queries of the last 8 committed tokens after target pass \(n\), at one full-attention layer in the middle of the target, over all of its heads.</li>
-      <li>\(\mathcal{K}\): that layer's cached keys for the whole context, read in place from the target's KV cache. Each query is compared with the keys at or before its own position. \(d\) is the head size.</li>
-      <li>\(b\): a far page, 64 consecutive tokens that lie before the newest 512. The newest tokens count in the softmax but are never picked.</li>
-      <li>\(q\) and \(k\) are the ones the target attends with, RoPE included, so \(s_b\) follows the target's own attention at that layer.</li>
-    </ul>
-    <p><b>What does the scan cost?</b> The scan scores at most 8 queries per request (the last 8 committed tokens) against the middle layer's cached keys, and sums the scores per page of 64 tokens. Run alone, this costs about 1% of a decoding step: for one request on Inkling-2-Mini, 0.2 ms at 16K context and 0.9 ms at 128K, against a step of about 61 ms. In serving, we overlap the scan with the verify pass on a second GPU stream. With the scan, the pick and the page loads all included, a step with HiDraft is only 0.3 to 0.7 ms longer than a sliding-window step on RULER and MRCR. With four long requests at once the scan takes 4.9 ms, still inside the verify pass.</p>
-    <h3>Accepted length results</h3>
-    <p><b>EAGLE-3 (full-KV drafter).</b> At 128K, accepted length rises from 1.08 to 1.76 on RULER and 1.07 to 2.67 on MRCR.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig4.png}}" alt="EAGLE-3 on Llama-3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 6.</b> EAGLE-3 on Llama-3.1-8B-Instruct: native (dashed) vs selection (solid).</p>
-    <p><b>DFlash2 (sliding-window drafter).</b> Selection recovers most of the drop on RULER and MRCR: at 256K, RULER accepted length rises from 3.64 to 4.81 (Flash-Next) and 3.28 to 5.03 (27B), MRCR from 3.61 to 5.11 and 4.08 to 6.82.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig5.png}}" alt="DFlash2 on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 7.</b> DFlash2 on Qwen3.8-Flash-Next and Qwen3.8-27B: accepted length vs context length, native (dashed) vs HiDraft (solid). Accepted length = accepted drafts + 1 per verify step, at most 8 (the block size).</p>
-    <p><b>DFlash (hybrid drafter).</b> The z-lab DFlash drafter for Qwen3.6-27B (<code>z-lab/Qwen3.6-27B-DFlash</code>) is not limited to a window: its last layer attends to the whole KV cache, with positions up to 262,144. It still loses accepted length at long context. Selection on every drafter layer, the full-attention one included, raises accepted length. Reading the full KV does not recover the drop: keeping the last layer's full read and selecting in the window layers only gives less at 256K (RULER 5.02, MRCR 5.95).</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig5b.png}}" alt="z-lab DFlash on Qwen3" width="1460" height="640" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 7b.</b> z-lab DFlash on Qwen3.6-27B (full-attention last layer, positions up to 262K): accepted length vs context length, native (dashed) vs HiDraft on every layer (solid) and on the window layers only. Accepted length is at most 16 (the block size).</p>
-    <h3>System optimizations</h3>
-    <p>Token selection requires access to the drafter's full KV cache, introducing additional memory overhead for sliding-window drafters. We introduce two optimizations that keep HiDraft cheap in memory and in time: the drafter's full KV is parked on the SSD, and the scan and the page loads run concurrently with the target's verify pass.</p>
-    <p><b>Parking the drafter's KV on the SSD.</b> The drafter reads its own KV, so it needs KV for any page the target may pick, anywhere in the context. But the scan reads the target's keys, not the drafter's, so the drafter's far KV is only needed for the pages that are picked, and it does not have to sit in GPU memory. Every 64-token page of drafter KV is written to the SSD in the background as it is produced, and a small KV cache pool on the GPU, paged like the target's, holds only what drafts read: the newest tokens and the picked pages. A page table per request tells the draft model which pages to read, and in what order (Figure 4). Pages are keyed by a hash of the tokens up to them, so a shared prefix is stored once, a conversation that resumes finds its history, and the pages survive a restart. In memory a request keeps only what its drafts read, about as many tokens as the original sliding window, whatever the context length: on Inkling-2-Mini at four requests the drafter takes 2.25 GiB with HiDraft, against 2.22 GiB with the sliding window.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig-store.png}}" alt="Where the draft model&#x27;s KV lives: a request&#x27;s page table points into a KV pool on the GPU, both feed the draft model, and every page is parked on the SSD" width="4131" height="1541" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 4.</b> Where the draft model's KV lives. We store all of the draft model's KV on the SSD, and keep a KV pool on the GPU for the pages it will read. A page table per request points at the pages its drafts read, in read order, and the draft model reads them from the pool in place, with no copy. ① Each full page is written to the SSD in the background; ② the picked pages are loaded back into the KV pool on the GPU in the background, while the target is still verifying.</p>
-    <p><b>A concurrent stream for the scan, asynchronous loading for the pages.</b> The queries come from a middle layer of the target, so the pick does not have to wait for the verify pass to finish (Figure 3). As soon as that layer has run, the scan starts on a second CUDA stream while the remaining layers keep running on the first. Picked pages that are not in the KV cache pool are then loaded from the SSD asynchronously, on I/O threads beside the engine: a draft never waits for them, and keeps its previous pick if a page is late. On Inkling-2-Mini the middle layer is reached 36.9 ms into the 61.4 ms verify pass. The scan then takes 1.5 ms and the loads another 5.2 ms on average (11.7 ms at the 95th percentile), so the pages are in memory 17.7 ms before the pass ends, well before the next draft needs them (Figure 5).</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig-step.png}}" alt="One decoding step on Inkling-2-Mini, to scale: the scan starts on a second GPU stream when the target&#x27;s middle layer has run, and CPU threads load the picked pages before the verify pass ends" width="4409" height="1166" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 5.</b> One decoding step on Inkling-2-Mini, to scale (means over 2,947 steps, one request, lossless). The scan starts on a second GPU stream when the target's middle layer has run; CPU I/O threads then load the picked pages from the SSD, finishing 17.7 ms before the verify pass ends (whisker: 95th percentile).</p>
-    <h3>Decode speedup</h3>
-    <p>We built HiDraft into Sharar, our inference engine, and measured end-to-end decode speed on one NVIDIA GB10 (DGX Spark). Verification is lossless and greedy, thinking is off unless noted, and requests run one at a time. Decode tok/s excludes prefill: tokens generated after the first, divided by the time from the first token to the last.</p>
-    <p><b>Long-context retrieval: RULER v2 and MRCR v2.</b> Both benchmarks hide what the model needs far back in a long context. RULER v2 is a suite of synthetic tasks (finding needles in filler text, tracing variables, aggregating and answering questions over the context). MRCR v2 places several similar requests in a long multi-turn conversation and asks the model to repeat one specific earlier reply. A drafter limited to its last 2,048 tokens cannot see these far spans, so this is where HiDraft should help most. We ran 36 RULER prompts and 20 MRCR prompts (2 needles) at 32K and at 64K context, on Qwen3.8-27B, Qwen3.8-Flash-Next and Inkling-2-Mini with their DFlash2 drafters.</p>
-    <p>HiDraft speeds up decode on all three models (Figures 8 and 9). Qwen3.8-27B roughly doubles: +87.5% at 32K and +107.4% at 64K on RULER, and +84.2% and +108.2% on MRCR. Qwen3.8-Flash-Next gains +58.7% and +67.5% on RULER, and +49.9% and +63.3% on MRCR. Inkling-2-Mini gains +55.0% and +43.4% on RULER, and +61.5% and +59.5% on MRCR. The gain comes from accepted length, which on RULER at 32K rises from 4.83 to 9.13 (Qwen3.8-27B), 4.19 to 6.55 (Qwen3.8-Flash-Next) and 3.82 to 5.96 (Inkling-2-Mini), while the time per decoding step stays within about 1 ms of the sliding window's.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig6.png}}" alt="Lossless decode speed on RULER v2 at 32K and 64K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 8.</b> Lossless decode speed on RULER v2 at 32K and 64K context, selection off vs on (36 prompts each, one request at a time, greedy, thinking off; prefill excluded).</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig7.png}}" alt="Lossless decode speed on MRCR v2 at 32K and 64K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 9.</b> Lossless decode speed on MRCR v2 (2 needles) at 32K and 64K context, selection off vs on (20 prompts each, one request at a time, greedy, thinking off; prefill excluded).</p>
-    <p><b>Everyday prompts: SPEED-Bench.</b> We also measure the low-entropy prompts of SPEED-Bench<sup><a href="#r9">9</a></sup> (Throughput split) at 16K context on the same three models, with thinking off and on (Figure 10). With thinking off, HiDraft speeds up decode by +25.6% to +65.9%; Qwen3.8-27B gains the most, as its accepted length rises from 4.37 to 7.26. With thinking on, the gains are +12.1% to +43.3%.</p>
-    <div class="card"><div class="plate"><img src="{{IMG:hidraft-fig8.png}}" alt="Lossless decode speed on SPEED-Bench (Throughput split, low-entropy prompts) at 16K context, selection off vs on (prefill excluded)" width="2400" height="940" loading="lazy"></div></div>
-    <p class="figcap"><b>Figure 10.</b> Lossless decode speed on SPEED-Bench (Throughput split, low-entropy prompts) at 16K context, selection off vs on, with thinking off (left) and on (right). 16 requests, one at a time, greedy; prefill excluded.</p>
+    <h2>HiDraft</h2>
+    <p>A drafter does not need to read more context, only the right part of it, and the target already identifies this part, because it attends over the whole context in every verification pass. HiDraft has two parts (Figure 4). <b>Target-guided page selection</b> decides which far context fills the drafter's fixed budget. A <b>hierarchical drafter KV</b> keeps the KV of unselected context off the GPU and overlaps the selection with verification, which removes the memory and the time that selecting from the whole context would otherwise cost.</p>
+    <p>HiDraft leaves the drafter's weights and the verification rule untouched. It needs only rotary position embeddings in the drafter, and keys cached for the whole context at one layer of the target.</p>
+    <div class="card"><div class="plate pad"><img src="{{IMG:hidraft-method.png}}" alt="One decoding step of HiDraft: the target's middle layer scores every page, the best pages are selected, and the drafter reads them through a page table from a paged KV pool on the GPU, backed by a page store in host DRAM" width="2445" height="843" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 4.</b> HiDraft in one decoding step. (a) During verification, the queries of the target's newest tokens at the middle scoring layer score every page (stage 1), and the best pages fill the far budget (stage 2). (b) In stage 3, the selected pages and the local window fill the page table through which the drafter reads a fixed paged KV pool on the GPU. The remaining pages stay in a page store in host DRAM and are fetched asynchronously when selected.</p>
+
+    <h3>Target-guided page selection</h3>
+    <p>Every drafter has a context budget \(B\): the number of tokens it reads before its draft block, the tokens it proposes in one pass. For a sliding window of \(W\) tokens, \(B = W - 1\), because the first position of the draft block completes the window. HiDraft keeps this budget and changes what fills it. The newest \(R\) tokens stay as the <b>local window</b>. The other \(B - R\) slots, the <b>far budget</b>, hold <b>pages</b> of older context. A page is a run of \(P\) consecutive tokens, the unit in which serving engines already manage KV memory<sup><a href="#r10">10</a></sup>. In our experiments the window is 2,048 tokens, the local window is the newest 512 tokens, and a page is 64 tokens.</p>
+    <p><b>① Estimate.</b> The target attends over the whole context in every verification pass, so its attention shows which far pages the next tokens depend on. We take the middle one of the target's full-attention layers as the scoring layer and keep, over all heads, the queries of the last \(Q\) committed tokens, \(\mathcal{Q}\) (\(Q = 8\) in our experiments). Let \(a_{q,j}\) be the attention weight that query \(q\) places on token \(j\) at this layer. One scan against the layer's cached keys gives every far page \(b\) the score</p>
+    <div class="math">\[ s_b = \sum_{q \in \mathcal{Q}} \sum_{j \in b} a_{q,j} \]</div>
+    <p>which is the attention that the target's newest tokens pay to page \(b\).</p>
+    <p><b>② Select.</b> Pages are taken in decreasing order of \(s_b\) until the far budget is filled. The selection is made again in every verification pass, for the draft that follows it.</p>
+    <p><b>③ Place.</b> Selected pages may lie hundreds of thousands of tokens away, far outside the relative distances the drafter was trained on. HiDraft therefore assigns positions by slot, not by origin. The next draft pass reads the drafter's own KV of the selected pages in their original order, then the local window, then the draft block, and the \(i\)-th token it reads takes position \(i\). Tokens inside a page keep their distances to each other, and every distance the drafter sees stays within its trained range. To make this free at run time, we cache the drafter's keys without the rotary embedding and apply each slot's rotation inside the attention kernel<sup><a href="#r11">11</a></sup>, so a cached page can be read at any slot without being copied.</p>
+    <p>Scoring at the middle layer instead of the last one costs no acceptance length (see the ablation below), and it leaves the rest of the verification pass free to act on the scores.</p>
+
+    <h3>Hierarchical drafter KV</h3>
+    <p>Selection alone would cost the memory and the time that the sliding window saves. Kept on the GPU, the drafter's KV for the whole context grows with context length like that of a full-attention drafter (Figure 2a) and crowds out the target's KV cache, and the selection adds latency before every draft. We remove both costs by designing the selection rule together with the serving system.</p>
+    <p><b>Two tiers of drafter KV.</b> A sliding-window drafter can discard KV outside its window. With selection, any earlier page may be picked again, so the drafter's KV must be kept for the whole context. Only the local window and the currently selected pages need to be on the GPU, though, because the scores come from the target's keys, not the drafter's. We keep the drafter's KV in two tiers (Figure 4b). The lower tier is a <b>page store</b> in host DRAM, to which every page of drafter KV is written in the background as it is produced. The upper tier is a small <b>paged KV pool</b> on the GPU that holds only the local window and the selected pages. The drafter's attention reads the pool in place through a page table per request, so a new selection updates table entries and never moves KV inside the pool. Drafter GPU memory no longer grows with context length: the pool is sized by the number of concurrent requests, and only the page store grows.</p>
+    <p><b>Overlapping selection with verification.</b> Because the scores come from a middle layer, the key scan and the asynchronous fetch of any selected page that is not yet in the pool start as soon as that layer finishes, and they overlap with the remaining layers of the target (Figure 5c). Drafting does not stall after verification, as it does when scoring waits for the last layer (Figure 5a).</p>
+    <div class="card"><div class="plate pad narrow"><img src="{{IMG:hidraft-timeline.png}}" alt="Three schedules from a verification pass to the next draft: sequential scan and fetch, no offload, and HiDraft with the scan and fetch overlapping the remaining target layers" width="1185" height="843" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 5.</b> The schedule from a verification pass to the next draft (schematic, not to scale). (a) Scoring after the pass waits for the scan and the fetch. (b) Keeping all drafter KV on the GPU avoids the fetch. (c) HiDraft runs the scan and the fetch while the remaining layers verify.</p>
+  </section>
+
+  <section id="results">
+    <h2>Results</h2>
+    <p><b>Setup.</b> We implement HiDraft within SGLang<sup><a href="#r12">12</a></sup>, offloading drafter KV to host DRAM. Runs use one NVIDIA H100 GPU, except Qwen3.8-Flash-Next on two H100s with tensor parallelism and GLM-5.3-Flash on two NVIDIA GB200 GPUs. Qwen3.8-27B, Qwen3.8-Flash-Next and GLM-5.3-Flash each have three drafters: DFlash2, DSpark and the target's own MTP head. Inkling-2-Mini has two: DFlash2 and the DSpark-style drafter built into the target. Every drafter is evaluated with a 2,048-token sliding window, and HiDraft uses the same budget with 64-token pages, a 512-token local window and 8 target queries. Decoding is greedy, and we report acceptance length and decode speedup over the target alone, at batch size 1 unless noted.</p>
+    <p>The workloads are long-context retrieval (RULER<sup><a href="#r7">7</a></sup>, RULER v2<sup><a href="#r13">13</a></sup>, MRCR<sup><a href="#r8">8</a></sup>, CodeSpan<sup><a href="#r14">14</a></sup>, LongProc<sup><a href="#r15">15</a></sup>), agentic traces (AgentLongBench<sup><a href="#r16">16</a></sup>, shortened to ALB, and Open-SWE-Traces<sup><a href="#r17">17</a></sup>) and general prompts (SPEED-Bench<sup><a href="#r18">18</a></sup>).</p>
+
+    <h3>Speedups on sliding-window drafters</h3>
+    <p>HiDraft accelerates all eleven drafter–target pairs (Table 1), raising the mean decode speedup over the target alone from 2.47× to 3.36×. Every drafter family benefits: DFlash2 rises from 2.82× to 4.04× on average, DSpark from 2.35× to 3.26×, and the lightweight MTP heads from 2.17× to 2.58×.</p>
+    <div class="tablewrap"><table class="acc">
+      <thead>
+        <tr><th rowspan="2">Target</th><th colspan="2">MTP head</th><th colspan="2">DSpark</th><th colspan="2">DFlash2</th></tr>
+        <tr><th>Window</th><th>+ HiDraft</th><th>Window</th><th>+ HiDraft</th><th>Window</th><th>+ HiDraft</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Qwen3.8-27B</td><td>2.43</td><td>2.92</td><td>3.32</td><td>4.76</td><td>3.44</td><td>5.72</td></tr>
+        <tr><td>Qwen3.8-Flash-Next</td><td>2.21</td><td>2.57</td><td>2.22</td><td>3.52</td><td>2.94</td><td>3.88</td></tr>
+        <tr><td>GLM-5.3-Flash</td><td>1.87</td><td>2.26</td><td>2.10</td><td>2.26</td><td>2.69</td><td>3.42</td></tr>
+        <tr><td>Inkling-2-Mini</td><td>—</td><td>—</td><td>1.74</td><td>2.49</td><td>2.21</td><td>3.12</td></tr>
+        <tr><td><b>Mean</b></td><td><b>2.17</b></td><td><b>2.58</b></td><td><b>2.35</b></td><td><b>3.26</b></td><td><b>2.82</b></td><td><b>4.04</b></td></tr>
+      </tbody>
+    </table></div>
+    <p class="figcap"><b>Table 1.</b> Mean decode speedup over the target alone (×) on the eight datasets, with the 2K window and with HiDraft. For Inkling-2-Mini, the DSpark column is its built-in drafter, and it has no MTP head.</p>
+    <p>The gain follows how strongly a workload depends on distant context (Figure 6). On the retrieval and aggregation benchmarks RULER v2, MRCR and AgentLongBench, DFlash2 on Qwen3.8-27B climbs from 3.01×–3.34× to 6.22×–7.90×, up to 163% faster than the sliding window, and DSpark nearly doubles its speedup on the same target. The long coding and repository traces in Open-SWE-Traces and CodeSpan also gain consistently. The shorter prompts of SPEED-Bench improve modestly, because most of the relevant context already lies inside the 2K window. The advantage also widens with prompt length: from RULER v2 at 32K to 64K, HiDraft's relative gain grows, as the fixed window covers a smaller fraction of the prompt.</p>
+    <div class="card"><div class="plate pad"><img src="{{IMG:hidraft-grid.png}}" alt="Decode speedup over the target alone for each drafter with its 2K window and with HiDraft, on four targets and eight workloads" width="2438" height="1956" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 6.</b> Decode speedup over the target alone: each drafter with its 2K window (blue) and with HiDraft (orange; the label is its gain over the window). Each row has its own y-axis. For Inkling-2-Mini, "DSpark" is its built-in drafter, and it has no MTP head (n/a).</p>
+
+    <h3>Speedups on full-attention drafters</h3>
+    <p>Full attention is the natural reference for a windowed drafter, but its speedup does not always hold as the context grows. We also evaluate HiDraft as a drop-in replacement for full attention on two drafters (Figure 7).</p>
+    <div class="card"><div class="plate pad narrow"><img src="{{IMG:hidraft-full-attention.png}}" alt="Decode speedup against context length on RULER for EAGLE-3 on Llama-3.1-8B and DSpark on Qwen3.8-Flash-Next, with full attention and with HiDraft" width="1122" height="628" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 7.</b> Decode speedup over the target alone of two full-attention drafters, as released and with HiDraft, against context length on RULER: (a) EAGLE-3 on Llama-3.1-8B and (b) DSpark on Qwen3.8-Flash-Next.</p>
+    <p><b>A drafter trained on short contexts.</b> Up to 2K tokens, the EAGLE-3 drafter of Llama-3.1-8B<sup><a href="#r19">19</a></sup> accepts the same 2.8 to 2.9 tokens per step with and without HiDraft. Beyond that, the native drafter collapses to barely more than one token per step. From 8K on it makes decoding slower than the target alone, at 0.76× to 0.82×, because its seven chained draft passes cost more than the accepted tokens save. SpecExtend<sup><a href="#r20">20</a></sup> reported the same collapse for this drafter at 16K tokens and repaired it with target-guided selection kept on the GPU. With HiDraft, EAGLE-3 accepts 1.99 to 2.51 tokens and decodes 1.54× to 1.80× faster than the target at every length from 4K to 128K, about twice the speed of the native drafter from 8K on.</p>
+    <p><b>A long-context drafter.</b> The DSpark drafter of Qwen3.8-Flash-Next does not collapse. Up to 16K tokens it decodes 3.75× to 3.90× faster than the target, and HiDraft matches it within 3%. Beyond 16K, its acceptance length falls from 5.39 to 4.03 at 256K and its speedup drops to 2.59×, which is where the 2K window is (2.53×). HiDraft holds its acceptance length at 5.43 through 256K and decodes 3.75× to 3.87× faster than the target from 32K to 256K. That is 18% faster than full attention at 64K and 45% faster at 256K, and its drafter KV on the GPU no longer grows with the context.</p>
+
+    <h3>Concurrent serving</h3>
+    <p>On Qwen3.8-Flash-Next with DFlash2 (Figure 8), the existing options trade concurrency for acceptance length. Selection with all drafter KV on the GPU ("No offload") reaches a high acceptance length but runs out of memory past 10 concurrent requests on ALB and 18 on LongProc. Stock DFlash2 with its 2K window scales to 22 and 40 requests, at a much lower acceptance length.</p>
+    <p>Offloading the unselected drafter KV to host DRAM removes this trade-off. Compared with stock DFlash2, HiDraft reaches the same number of concurrent requests and delivers 2.3× higher peak throughput on ALB and 1.6× on LongProc at the largest request count, together with 2.4× and 1.7× higher speed for a single request. Compared with No offload, HiDraft serves 2.2× more concurrent requests on the same GPUs, which raises peak throughput by 36% on ALB and 26% on LongProc.</p>
+    <div class="card"><div class="plate pad narrow"><img src="{{IMG:hidraft-serving.png}}" alt="Total throughput against per-user speed across concurrent requests on ALB and LongProc, for DFlash2 with a window, no offload, no overlap, and HiDraft" width="1171" height="804" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 8.</b> Total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next, across the number of concurrent requests \(N\), on (a) ALB and (b) LongProc. The shaded band is the gain from overlapping the fetch with verification.</p>
+    <p><b>Overlap hides the offload.</b> Running the page selection and the host-DRAM fetches during the remaining target layers keeps HiDraft's step latency close to stock DFlash2 at every request count: 9.9 ms for both at one request, and 41.8 ms against 39.1 ms at 32 (Table 2). Up to 18 requests, HiDraft also stays within 0.4 ms of No offload. Without the overlap, step latency at 32 requests rises to 52.2 ms. Hiding this overhead gives 13% higher peak throughput on ALB and 30% on LongProc.</p>
+    <div class="tablewrap"><table class="acc">
+      <thead><tr><th>Method</th><th>N = 1</th><th>N = 8</th><th>N = 18</th><th>N = 24</th><th>N = 32</th></tr></thead>
+      <tbody>
+        <tr><td>DFlash2 (window)</td><td>9.9</td><td>18.7</td><td>28.1</td><td>32.5</td><td>39.1</td></tr>
+        <tr><td><b>HiDraft</b></td><td>9.9</td><td>18.9</td><td>29.0</td><td>34.0</td><td>41.8</td></tr>
+        <tr><td>HiDraft without offload</td><td>9.8</td><td>18.9</td><td>28.6</td><td>OOM</td><td>OOM</td></tr>
+        <tr><td>HiDraft without overlap</td><td>10.0</td><td>19.9</td><td>33.1</td><td>41.3</td><td>52.2</td></tr>
+      </tbody>
+    </table></div>
+    <p class="figcap"><b>Table 2.</b> Step latency in ms (lower is better) on LongProc across \(N\) concurrent requests, for Qwen3.8-Flash-Next with DFlash2. All three selection variants reach an acceptance length of about 7.1, against 4.3 for the sliding window.</p>
+    <p><b>Refreshing less often is not a substitute.</b> One could instead select pages only every \(k\) steps<sup><a href="#r21">21</a></sup> to pay for the fetch less often (Figure 9). But acceptance length drops as the interval grows, from 7.0 when refreshing every step to 4.9 with no refresh at all, close to the 4.5 of the 2K window. Without overlap, refreshing every step is the slowest setting because the fetches stall the drafter, and throughput peaks at \(k = 4\), where acceptance length has already decayed. With overlap, HiDraft is fastest when it refreshes every step: 29% higher throughput than no overlap at the same interval, and 14% above no overlap's best interval.</p>
+    <div class="card"><div class="plate pad narrow"><img src="{{IMG:hidraft-refresh.png}}" alt="Acceptance length and total throughput against the selection refresh interval on LongProc at 40 concurrent requests" width="1158" height="730" loading="lazy"></div></div>
+    <p class="figcap"><b>Figure 9.</b> The selection refresh interval \(k\) on LongProc at 40 concurrent requests (Qwen3.8-Flash-Next, DFlash2), up to a static selection with no refresh (\(k = \infty\)): (a) acceptance length and (b) total throughput.</p>
+
+    <h3>What matters in page selection</h3>
+    <p>Table 3 removes one part of the selection at a time, on Qwen3.8-27B with DFlash2. Replacing the target's scores with random pages lowers acceptance length from 9.73 to 4.53, which is the level of the sliding window (4.47). Freezing the selection after prefill lowers it to 4.79. Assigning positions by origin instead of by slot lowers it to 5.40, because the relative distances fall outside the drafter's trained range.</p>
+    <div class="tablewrap"><table class="acc">
+      <thead><tr><th>Method</th><th>MRCR</th><th>RULER</th><th>ALB</th><th>All</th></tr></thead>
+      <tbody>
+        <tr><td>DFlash2 (window)</td><td>4.77</td><td>4.49</td><td>4.20</td><td>4.47</td></tr>
+        <tr><td><b>HiDraft</b> (middle layer, 35)</td><td><b>9.11</b></td><td><b>9.40</b></td><td><b>10.88</b></td><td><b>9.73</b></td></tr>
+        <tr><td>Random pages instead of target scores</td><td>4.40</td><td>4.41</td><td>4.81</td><td>4.53</td></tr>
+        <tr><td>Selection fixed after prefill</td><td>4.89</td><td>5.16</td><td>4.33</td><td>4.79</td></tr>
+        <tr><td>Original positions, no re-positioning</td><td>5.05</td><td>4.87</td><td>6.70</td><td>5.40</td></tr>
+        <tr><td>Scoring layer: first (3)</td><td>8.60</td><td>8.10</td><td>7.66</td><td>8.09</td></tr>
+        <tr><td>Scoring layer: last (63)</td><td>9.21</td><td>9.32</td><td>10.90</td><td>9.74</td></tr>
+      </tbody>
+    </table></div>
+    <p class="figcap"><b>Table 3.</b> Page selection ablation on Qwen3.8-27B with DFlash2: acceptance length. RULER pools the 32K and 64K prompts.</p>
+    <p>The choice of scoring layer matters less, as long as it is not too early. Scores from the first full-attention layer (layer 3) give 8.09. The middle layer (35) reaches 9.73 and matches the last layer (63) at 9.74, while leaving the remaining verification layers to overlap with the scan and the page fetches.</p>
+  </section>
+
+  <section id="related">
+    <h2>Related Work</h2>
+    <p>The closest methods are SpecExtend<sup><a href="#r20">20</a></sup> and RIFT<sup><a href="#r21">21</a></sup>. Both recover far context without retraining by periodically selecting from the drafter's KV cache, but they keep that cache on the GPU and run the selection on the critical path, between verification and the next draft. HiDraft designs the selection together with a hierarchical KV: it offloads the unselected drafter KV to host DRAM, overlaps the page fetches with verification, and can therefore refresh the selection at every step.</p>
+    <p>DFly2<sup><a href="#r22">22</a></sup> takes a different route. It avoids a separate drafter KV cache by reusing the target's KV cache and the token indices of the target's sparse attention. This ties the drafter to targets with native sparse attention and requires training a new drafter per target. HiDraft applies to existing full-attention and sliding-window drafters as they are.</p>
   </section>
 
   <section id="bibtex">
     <div class="copyrow"><h2>BibTeX</h2><button class="chip" type="button" data-copy="bib">Copy</button></div>
     <pre class="code" id="bib">@misc{chen2026hidraft,
-  title  = "{HiDraft}: Plug-and-Play Patch for Enhancing Existing Draft Models on Long Context",
-  author = {Chen, Po-Shen and Chan, Brian J and Chang, Chi-Chih and Emara, Yahya and Wu, Kai-Chiang and Abdelfattah, Mohamed},
+  title  = "{HiDraft}: Long Context Speculative Decoding with Hierarchical Drafter {KV}",
+  author = {Chen, Po-Shen and Chan, Brian J and Chang, Chi-Chih and Emara, Yahya and Huang, Hen-Hsen and Abdelfattah, Mohamed and Wu, Kai-Chiang},
   year   = {2026},
-  month  = nov,
-  note   = {Blog post, Cornell University and National Yang Ming Chiao Tung University}
+  month  = dec,
+  note   = {Preprint},
+  url    = {https://github.com/sharar-project/HiDraft}
 }</pre>
   </section>
 
   <section id="references">
     <h2>References</h2>
     <ol class="refs">
-      <li id="r1">Yuhui Li et al. EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test. <a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">arXiv:2503.01840</a>, 2025.</li>
-      <li id="r2">Inco AI. DFlash 2: Keep Drafting Parallel. <a href="https://inco.ai/blog/dflash2/" target="_blank" rel="noopener">Blog post</a>, August 2026.</li>
-      <li id="r3">Lianmin Zheng et al. SGLang: Efficient Execution of Structured Language Model Programs. <a href="https://arxiv.org/abs/2312.07104" target="_blank" rel="noopener">arXiv:2312.07104</a>, 2023.</li>
-      <li id="r4">Cheng-Ping Hsieh et al. RULER: What's the Real Context Size of Your Long-Context Language Models? <a href="https://arxiv.org/abs/2404.06654" target="_blank" rel="noopener">arXiv:2404.06654</a>, 2024.</li>
-      <li id="r5">Jian Chen, Yesheng Liang, and Zhijian Liu. DFlash: Block Diffusion for Flash Speculative Decoding. ICML 2026. <a href="https://arxiv.org/abs/2602.06036" target="_blank" rel="noopener">arXiv:2602.06036</a>.</li>
-      <li id="r6">OpenAI. MRCR. <a href="https://huggingface.co/datasets/openai/mrcr" target="_blank" rel="noopener">openai/mrcr</a> (Hugging Face dataset), extending the MRCR task introduced in <a href="https://arxiv.org/abs/2409.12640" target="_blank" rel="noopener">arXiv:2409.12640</a>.</li>
-      <li id="r7">Tencent. DFly2. <a href="https://arxiv.org/abs/2611.34776" target="_blank" rel="noopener">arXiv:2611.34776</a>, 2026.</li>
-      <li id="r8">Jiaming Tang et al. Quest: Query-Aware Sparsity for Efficient Long-Context LLM Inference. <a href="https://arxiv.org/abs/2406.10774" target="_blank" rel="noopener">arXiv:2406.10774</a>, 2024.</li>
-      <li id="r9">NVIDIA. SPEED-Bench. <a href="https://huggingface.co/datasets/nvidia/SPEED-Bench" target="_blank" rel="noopener">nvidia/SPEED-Bench</a> (Hugging Face dataset).</li>
+      <li id="r1">Yuhui Li et al. EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test. NeurIPS 2025. <a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener">arXiv:2503.01840</a>.</li>
+      <li id="r2">Jian Chen, Yesheng Liang, and Zhijian Liu. DFlash: Block Diffusion for Flash Speculative Decoding. ICML 2026. <a href="https://arxiv.org/abs/2602.06036" target="_blank" rel="noopener">arXiv:2602.06036</a>.</li>
+      <li id="r3">Xin Cheng et al. DSpark: Confidence-Scheduled Speculative Decoding with Semi-Autoregressive Generation. <a href="https://arxiv.org/abs/2607.05147" target="_blank" rel="noopener">arXiv:2607.05147</a>, 2026.</li>
+      <li id="r4">EAGLE-4 Team. EAGLE-4: One Flexible Drafter for All Batch Sizes and Hardware. <a href="https://github.com/eagle-hq/EAGLE-4" target="_blank" rel="noopener">github.com/eagle-hq/EAGLE-4</a>, 2026.</li>
+      <li id="r5">Alagappan Valliappan. Windowed-MTP: Removing the Full-Context Draft-KV Tax at Million-Token Context. <a href="https://arxiv.org/abs/2607.21535" target="_blank" rel="noopener">arXiv:2607.21535</a>, 2026.</li>
+      <li id="r6">Inco AI. DFlash 2: Keep Drafting Parallel. <a href="https://inco.ai/blog/dflash2/" target="_blank" rel="noopener">Blog post</a>, August 2026.</li>
+      <li id="r7">Cheng-Ping Hsieh et al. RULER: What's the Real Context Size of Your Long-Context Language Models? COLM 2024. <a href="https://arxiv.org/abs/2404.06654" target="_blank" rel="noopener">arXiv:2404.06654</a>.</li>
+      <li id="r8">OpenAI. MRCR. <a href="https://huggingface.co/datasets/openai/mrcr" target="_blank" rel="noopener">openai/mrcr</a> (Hugging Face dataset), extending the MRCR task introduced in <a href="https://arxiv.org/abs/2409.12640" target="_blank" rel="noopener">arXiv:2409.12640</a>.</li>
+      <li id="r9">Qwen Team. Qwen4-35B-A3B. <a href="https://huggingface.co/Qwen/Qwen4-35B-A3B" target="_blank" rel="noopener">Qwen/Qwen4-35B-A3B</a> (Hugging Face model), December 2026.</li>
+      <li id="r10">Woosuk Kwon et al. Efficient Memory Management for Large Language Model Serving with PagedAttention. SOSP 2023.</li>
+      <li id="r11">Zihao Ye et al. FlashInfer: Efficient and Customizable Attention Engine for LLM Inference Serving. MLSys 2025.</li>
+      <li id="r12">Lianmin Zheng et al. SGLang: Efficient Execution of Structured Language Model Programs. NeurIPS 2024. <a href="https://arxiv.org/abs/2312.07104" target="_blank" rel="noopener">arXiv:2312.07104</a>.</li>
+      <li id="r13">Cheng-Ping Hsieh et al. RULER v2: Long-context evaluation suite in NeMo-Skills. <a href="https://github.com/NVIDIA-NeMo/Skills" target="_blank" rel="noopener">github.com/NVIDIA-NeMo/Skills</a>, 2025.</li>
+      <li id="r14">Hao-Yuan He et al. LongSpark: Efficient Speculative Decoding with a Fixed-Cost Parallel Drafter (the source of CodeSpan). <a href="https://arxiv.org/abs/2609.37029" target="_blank" rel="noopener">arXiv:2609.37029</a>, 2026.</li>
+      <li id="r15">Xi Ye, Fangyuan Xu, Eunsol Choi, and Greg Durrett. LongProc: Benchmarking Long-Context Language Models on Long Procedural Generation. COLM 2025.</li>
+      <li id="r16">Shicheng Fang et al. AgentLongBench: A Controllable Long Benchmark for Long-Contexts Agents via Environment Rollouts. <a href="https://arxiv.org/abs/2601.20730" target="_blank" rel="noopener">arXiv:2601.20730</a>, 2026.</li>
+      <li id="r17">Wasi Uddin Ahmad et al. Open-SWE-Traces: Advancing Dual-Mode Multilingual Distillation for Software Engineering Agents. Findings of EMNLP 2026.</li>
+      <li id="r18">Talor Abramovich et al. SPEED-Bench: A Unified and Diverse Benchmark for Speculative Decoding. ICML 2026. <a href="https://huggingface.co/datasets/nvidia/SPEED-Bench" target="_blank" rel="noopener">nvidia/SPEED-Bench</a> (Hugging Face dataset).</li>
+      <li id="r19">Aaron Grattafiori et al. The Llama 3 Herd of Models. <a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener">arXiv:2407.21783</a>, 2024.</li>
+      <li id="r20">Jungyoub Cha, Hyunjong Kim, and Sungzoon Cho. SpecExtend: A Drop-in Enhancement for Speculative Decoding of Long Sequences. Findings of ACL 2026.</li>
+      <li id="r21">Dor Tsur et al. RIFT: KV Cache Compression for Draft Models with Complementary Compressibility Training. <a href="https://arxiv.org/abs/2610.31098" target="_blank" rel="noopener">arXiv:2610.31098</a>, 2026.</li>
+      <li id="r22">Hong Liu et al. DFly2: Turbocharging Long-Context Speculative Decoding by Sharing the Target's Sparsity. <a href="https://arxiv.org/abs/2611.34776" target="_blank" rel="noopener">arXiv:2611.34776</a>, 2026.</li>
     </ol>
   </section>
 
