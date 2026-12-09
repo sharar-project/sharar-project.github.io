@@ -183,6 +183,26 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .st-track > i.tok.on { background: #2c4a8c; box-shadow: none; }
 .st-track > i.slot.out { opacity: 0.25; }
 .demo-top .seg, .demo-top .demo-cap { flex: 1; }
+/* line charts drawn in the page (Figures 5 and 6): two panels, recessive axes, a tooltip on the nearest point */
+.plots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 30px; }
+.plot { position: relative; min-width: 0; }
+.plot-title { font-size: 0.875rem; font-weight: 600; margin-bottom: 4px; }
+.plot-title span { font-weight: 400; color: var(--ink-3); }
+.plot svg { display: block; overflow: visible; font: 12px var(--f-body); }
+.plot .grid { stroke: #ececf0; stroke-width: 1; }
+.plot .axis { stroke: var(--ink-3); stroke-width: 1; }
+.plot .tick { fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.plot .lab { fill: var(--ink-2); }
+.plot .note { fill: var(--ink); font-weight: 600; }
+.plot .ref { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 3; }
+.plot .guide { stroke: var(--ink-3); stroke-width: 1; }
+.plot .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .dot { stroke: var(--bg); stroke-width: 1.5; }
+.plot .dot.hollow { fill: var(--bg); stroke: var(--ink); stroke-width: 1.8; }
+.plot .dot.hot { stroke: var(--ink); stroke-width: 2; }
+.plot-tip { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 12px)); padding: 6px 9px; border-radius: 8px; background: var(--ink); color: #ffffff; font-size: 0.75rem; line-height: 1.45; white-space: nowrap; opacity: 0; transition: opacity .12s; }
+.plot-tip b { font-weight: 600; }
+.keys i.dash { background: none !important; height: 0; width: 16px; border-top: 2px dashed var(--ink); border-radius: 0; }
 /* bar explorers: a row per method, values at the bar ends, a choice above */
 .segs { display: grid; gap: 8px; }
 .seg { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.8125rem; color: var(--ink-3); }
@@ -203,10 +223,8 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 details.fold { font-size: 0.9375rem; }
 details.fold summary { cursor: pointer; color: var(--ink-2); width: fit-content; }
 details.fold summary:hover { color: var(--ink); }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.pair .plate img { width: 100%; }
 @media (max-width: 760px) {
-  .stats, .pair { grid-template-columns: minmax(0, 1fr); }
+  .stats, .plots { grid-template-columns: minmax(0, 1fr); }
   .demo-top { flex-wrap: wrap; }
   .demo-cap { min-height: 4.5em; }  /* room for three lines, so the figure does not jump */
   .tk-beam { display: none; }  /* the row labels sit between the lanes and the bars here */
@@ -348,17 +366,28 @@ table.acc th[colspan] { text-align: center; }
     </div>
     <p class="figcap"><b>Figure 4.</b> Decode speedup over the target alone, on each of the eight workloads and their mean. Pick a target and a drafter. For Inkling-2-Mini, DSpark is its built-in drafter, and it has no MTP head.</p>
     <p><b>Sliding-window drafters.</b> HiDraft accelerates all eleven drafter–target pairs, raising the mean speedup from 2.47× to 3.36×. The gain follows how strongly a workload depends on distant context. On the retrieval and agentic benchmarks RULER v2, MRCR and AgentLongBench, DFlash2 on Qwen3.8-27B rises from 3.01×–3.34× to 6.22×–7.90×, up to 2.6× faster than its window, whereas the shorter SPEED-Bench prompts improve modestly, because most of the relevant context already lies within the window.</p>
-    <p><b>Full-attention drafters.</b> HiDraft also serves as a replacement for full attention (Figure 5, left). On Qwen3.8-Flash-Next, the speedup of the full-attention DSpark drafter declines beyond 16K tokens; with HiDraft it decodes 45% faster at 256K. EAGLE-3<sup><a href="#r8">8</a></sup> on Llama-3.1-8B, which is slower than the target alone from 8K tokens on, recovers speedups of 1.54×–1.80×.</p>
-    <p><b>Concurrent serving.</b> HiDraft serves 2.2× more concurrent requests than the same selection with all drafter KV on the GPU. Against the plain window, its peak throughput is 2.3× higher on AgentLongBench and 1.6× higher on LongProc (Figure 5, right).</p>
-    <div class="card pair">
-      <div class="plate pad"><img src="{{IMG:hidraft-full-attention.png}}" alt="Decode speedup against context length on RULER for EAGLE-3 on Llama-3.1-8B and DSpark on Qwen3.8-Flash-Next, with full attention and with HiDraft" width="1122" height="628" loading="lazy"></div>
-      <div class="plate pad"><img src="{{IMG:hidraft-serving.png}}" alt="Total throughput against per-user speed across concurrent requests on AgentLongBench and LongProc" width="1171" height="804" loading="lazy"></div>
+    <p><b>Full-attention drafters.</b> HiDraft also serves as a replacement for full attention (Figure 5). On Qwen3.8-Flash-Next, the speedup of the full-attention DSpark drafter declines beyond 16K tokens; with HiDraft it decodes 45% faster at 256K. EAGLE-3<sup><a href="#r8">8</a></sup> on Llama-3.1-8B, which is slower than the target alone from 8K tokens on, recovers speedups of 1.54×–1.80×.</p>
+    <div class="card demo" id="plot-full">
+      <div class="stage plots">
+        <div class="plot" data-p="eagle3"><p class="plot-title">(a) EAGLE-3 <span>on Llama-3.1-8B</span></p></div>
+        <div class="plot" data-p="dspark"><p class="plot-title">(b) DSpark <span>on Qwen3.8-Flash-Next</span></p></div>
+      </div>
+      <div class="keys"><span><i style="background:#8e5bc0"></i>full attention, as released</span><span><i style="background:#f2a23a"></i>with HiDraft</span></div>
     </div>
-    <p class="figcap"><b>Figure 5.</b> Left: two full-attention drafters on RULER, as released and with HiDraft. Right: total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next as concurrent requests \(N\) grow, on AgentLongBench (ALB) and LongProc.</p>
+    <p class="figcap"><b>Figure 5.</b> Decode speedup over the target alone of two full-attention drafters, as released and with HiDraft, against context length on RULER.</p>
+    <p><b>Concurrent serving.</b> HiDraft serves 2.2× more concurrent requests than the same selection with all drafter KV on the GPU. Against the plain window, its peak throughput is 2.3× higher on AgentLongBench and 1.6× higher on LongProc (Figure 6).</p>
+    <div class="card demo" id="plot-serving">
+      <div class="stage plots">
+        <div class="plot" data-p="alb"><p class="plot-title">(a) AgentLongBench</p></div>
+        <div class="plot" data-p="lp"><p class="plot-title">(b) LongProc</p></div>
+      </div>
+      <div class="keys"><span><i style="background:#5a8fd8"></i>DFlash2 (window)</span><span><i class="dash"></i>No offload</span><span><i style="background:#3f9e9a"></i>No overlap</span><span><i style="background:#f2a23a"></i>HiDraft</span></div>
+    </div>
+    <p class="figcap"><b>Figure 6.</b> Total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next, as the number of concurrent requests \(N\) grows along each line. The arrows give HiDraft's gain over the window: in peak throughput at the largest \(N\), and in single-request speed. The shaded band is the gain from overlapping the fetch with verification. "No offload" ends where it runs out of GPU memory.</p>
     <p>The <a href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">paper</a> has the full setup, an ablation of each part of the selection, and a comparison with refreshing the selection less often.</p>
 
     <h3>Hibana on a single DGX Spark</h3>
-    <p>The results above are the paper's, measured in SGLang. We also implemented HiDraft in <a href="https://github.com/sharar-project/hibana" target="_blank" rel="noopener">Hibana</a>, the Sharar project's inference engine for the DGX Spark, with the SSD as the page store. <b>This feature has not landed in Sharar yet</b>; the Hibana results below are from a development branch. Inkling-2-Mini with its DFlash2 drafter decodes 43% to 61% faster on the long-context benchmarks RULER v2 and MRCR v2, and 36% to 43% faster on 16K SPEED-Bench prompts, with unchanged output (Figure 6).</p>
+    <p>The results above are the paper's, measured in SGLang. We also implemented HiDraft in <a href="https://github.com/sharar-project/hibana" target="_blank" rel="noopener">Hibana</a>, the Sharar project's inference engine for the DGX Spark, with the SSD as the page store. <b>This feature has not landed in Sharar yet</b>; the Hibana results below are from a development branch. Inkling-2-Mini with its DFlash2 drafter decodes 43% to 61% faster on the long-context benchmarks RULER v2 and MRCR v2, and 36% to 43% faster on 16K SPEED-Bench prompts, with unchanged output (Figure 7).</p>
     <div class="card demo" id="demo-spark">
       <div class="segs"></div>
       <div class="stage"></div>
@@ -380,7 +409,7 @@ table.acc th[colspan] { text-align: center; }
         </table></div>
       </details>
     </div>
-    <p class="figcap"><b>Figure 6.</b> Inkling-2-Mini with its DFlash2 drafter in Hibana (development branch), on a single DGX Spark (NVIDIA GB10). Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
+    <p class="figcap"><b>Figure 7.</b> Inkling-2-Mini with its DFlash2 drafter in Hibana (development branch), on a single DGX Spark (NVIDIA GB10). Decoding is lossless and greedy, one request at a time, and decode speed excludes prefill. RULER v2: 36 prompts. MRCR v2: 20 prompts with 2 needles. SPEED-Bench: 16 low-entropy prompts.</p>
   </section>
 
   <section id="bibtex">
@@ -639,7 +668,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
 })();
 
 /* The bar figures: rows of bars for one set of choices at a time. Figure 4 holds the numbers behind the paper's
-   results grid and Table 1; Figure 6 holds our Hibana runs of Inkling-2-Mini on a DGX Spark. */
+   results grid and Table 1; Figure 7 holds our Hibana runs of Inkling-2-Mini on a DGX Spark. */
 (() => {
   const explorer = (id, controls, view) => {  /* view(state) -> { rows, scale, text(value), off: { control: [choices not available] } } */
     const root = document.getElementById(id);
@@ -725,6 +754,132 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   explorer("demo-spark", [{ name: "Show", choices: ["Decode tok/s", "Acceptance length"], start: "Decode tok/s" }], s => s.Show === "Decode tok/s"
     ? { scale: 96.6, text: x => x.toFixed(1) + " tok/s", rows: SPARK.map(r => pair(r[0], r[1], r[2])) }
     : { scale: 5.96, text: x => x.toFixed(2), rows: SPARK.map(r => pair(r[0], r[1], r[3])) });
+})();
+</script>
+<script>
+/* Figures 5 and 6: the paper's line charts, drawn in the page from the paper's data. Each chart is rebuilt to the
+   width of its panel, so the type keeps its size on a phone. Pointing at the chart names the nearest point. */
+(() => {
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (parent, tag, attrs, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  };
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const chart = (host, spec) => {
+    if (!host) return;
+    const tip = document.createElement("div");
+    tip.className = "plot-tip";
+    let width = 0, first = true;
+    const draw = () => {
+      const W = host.clientWidth;
+      if (!W || W === width) return;
+      width = W;
+      const H = Math.round(Math.max(226, Math.min(306, W * 0.7))), m = { l: 40, r: 16, t: 30, b: 42 };
+      const lin = (v, a, b) => (v - a) / (b - a), fx = spec.x.log ? Math.log2 : v => v;
+      const x = v => m.l + lin(fx(v), fx(spec.x.min), fx(spec.x.max)) * (W - m.l - m.r);
+      const y = v => H - m.b - lin(v, spec.y.min, spec.y.max) * (H - m.t - m.b);
+      host.querySelectorAll("svg, .plot-tip").forEach(n => n.remove());
+      const svg = el(host, "svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": spec.label });
+      host.appendChild(tip);
+      const id = "ah-" + host.dataset.p;
+      el(el(el(svg, "defs", {}), "marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }), "path", { d: "M0,1 L10,5 L0,9 z", fill: "#86868b" });
+      spec.y.ticks.forEach(v => {
+        if (v > spec.y.min) el(svg, "line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) });
+        el(svg, "text", { class: "tick", x: m.l - 8, y: y(v) + 4, "text-anchor": "end" }, spec.y.text(v));
+      });
+      spec.x.ticks.forEach(v => {
+        el(svg, "line", { class: "axis", x1: x(v), x2: x(v), y1: H - m.b, y2: H - m.b + 4 });
+        el(svg, "text", { class: "tick", x: x(v), y: H - m.b + 18, "text-anchor": "middle" }, spec.x.text(v));
+      });
+      el(svg, "line", { class: "axis", x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b });
+      el(svg, "text", { class: "lab", x: (m.l + W - m.r) / 2, y: H - 6, "text-anchor": "middle" }, spec.x.name);
+      el(svg, "text", { class: "lab", x: 0, y: 11 }, spec.y.name);
+      if (spec.ref) {
+        el(svg, "line", { class: "ref", x1: m.l, x2: W - m.r, y1: y(spec.ref.at), y2: y(spec.ref.at) });
+        el(svg, "text", { class: "lab", x: W - m.r, y: y(spec.ref.at) - 5, "text-anchor": "end" }, spec.ref.name);
+      }
+      if (spec.band) {  /* the area between two series: what the upper one gains */
+        const [a, b] = spec.band.map(i => spec.series[i].points);
+        el(svg, "path", { d: "M" + a.map(p => x(p[0]) + "," + y(p[1])).join("L") + "L" + b.slice().reverse().map(p => x(p[0]) + "," + y(p[1])).join("L") + "Z", fill: spec.series[spec.band[0]].color, opacity: 0.16 });
+      }
+      (spec.arrows || []).forEach(a => {
+        el(svg, "line", { class: "ref", x1: x(a.guide[0]), y1: y(a.guide[1]), x2: x(a.guide[2]), y2: y(a.guide[3]) });
+        el(svg, "line", { class: "guide", x1: x(a.from[0]), y1: y(a.from[1]), x2: x(a.to[0]), y2: y(a.to[1]), "marker-start": `url(#${id})`, "marker-end": `url(#${id})` });
+        el(svg, "text", { class: "note", x: (x(a.from[0]) + x(a.to[0])) / 2 + a.dx, y: (y(a.from[1]) + y(a.to[1])) / 2 + a.dy, "text-anchor": a.anchor }, a.text);
+      });
+      const dots = [];
+      spec.series.forEach(s => {
+        const path = el(svg, "path", { class: "line", d: "M" + s.points.map(p => x(p[0]) + "," + y(p[1])).join("L"), stroke: s.color });
+        if (s.dash) path.setAttribute("stroke-dasharray", "5 4");
+        else if (first && !still) {  /* the first time, the line is drawn from left to right */
+          const len = path.getTotalLength();
+          path.style.cssText = `stroke-dasharray:${len};stroke-dashoffset:${len}`;
+          requestAnimationFrame(() => requestAnimationFrame(() => { path.style.transition = "stroke-dashoffset 1s ease-out"; path.style.strokeDashoffset = "0"; }));
+        }
+        s.points.forEach(p => dots.push({ s, p, cx: x(p[0]), cy: y(p[1]),
+          node: el(svg, "circle", s.dash ? { class: "dot hollow", cx: x(p[0]), cy: y(p[1]), r: 4, stroke: s.color } : { class: "dot", cx: x(p[0]), cy: y(p[1]), r: 4, fill: s.color }) }));
+        if (s.end) { const p = s.points[s.points.length - 1]; el(svg, "text", { class: "note", x: x(p[0]) + s.end.dx, y: y(p[1]) + s.end.dy, "text-anchor": s.end.anchor || "start" }, s.end.text(p)); }
+      });
+      first = false;
+      const leave = () => { tip.style.opacity = "0"; dots.forEach(d => d.node.classList.remove("hot")); };
+      svg.addEventListener("pointerleave", leave);
+      svg.addEventListener("pointermove", e => {
+        const box = svg.getBoundingClientRect(), px = e.clientX - box.left, py = e.clientY - box.top;
+        let best = null, far = 46 * 46;
+        dots.forEach(d => { const q = (d.cx - px) ** 2 + (d.cy - py) ** 2; if (q < far) { far = q; best = d; } });
+        if (!best) return leave();
+        dots.forEach(d => d.node.classList.toggle("hot", d === best));
+        tip.innerHTML = "<b>" + best.s.name + "</b><br>" + spec.tip(best.p);
+        tip.style.left = Math.max(70, Math.min(W - 70, best.cx)) + "px"; tip.style.top = svg.offsetTop + best.cy + "px"; tip.style.opacity = "1";
+      });
+    };
+    new ResizeObserver(draw).observe(host);
+    draw();
+  };
+
+  const FULL = {"eagle3":[[1024,2.2,2.15],[2048,2.08,2.05],[4096,1.03,1.8],[8192,0.82,1.66],[16384,0.76,1.64],[32768,0.8,1.67],[65536,0.79,1.65],[131072,0.81,1.54]],"dspark":[[1024,3.78,3.76],[2048,3.9,3.9],[4096,3.85,3.85],[8192,3.82,3.87],[16384,3.75,3.86],[32768,3.63,3.85],[65536,3.28,3.87],[131072,2.91,3.75],[262144,2.59,3.76]]};  /* [context tokens, full attention, with HiDraft]: decode speedup over the target alone */
+  const SERVING = {"alb":{"line1":[[266.6,267,1],[196.0,784,4],[140.5,1124,8],[130.2,1302,10],[101.0,1616,16],[83.1,1828,22]],"line2":[[640.1,640,1],[436.6,1747,4],[330.1,2641,8],[305.1,3051,10]],"line3":[[623.5,623,1],[423.9,1696,4],[305.6,2445,8],[272.2,2722,10],[203.3,3252,16],[168.0,3695,22]],"line4":[[640.1,640,1],[441.5,1766,4],[331.2,2650,8],[300.3,3003,10],[230.0,3681,16],[189.3,4164,22]]},"lp":{"line1":[[414.7,415,1],[219.5,1756,8],[146.2,2632,18],[126.4,3033,24],[104.9,3358,32],[87.7,3510,40]],"line2":[[715.2,715,1],[372.1,2977,8],[245.7,4422,18]],"line3":[[701.5,702,1],[354.0,2832,8],[212.5,3824,18],[170.5,4093,24],[134.8,4314,32],[107.3,4290,40]],"line4":[[713.1,713,1],[371.9,2975,8],[242.8,4370,18],[207.1,4970,24],[168.4,5388,32],[139.6,5584,40]]}};  /* per method: [per-user tok/s, total tok/s, concurrent requests] */
+  const P = "#8e5bc0", O = "#f2a23a", B = "#5a8fd8", T = "#3f9e9a", K = "#1d1d1f";
+  const tokens = v => v / 1024 + "K";
+  const full = (key, name, top, last, ticks) => chart(document.querySelector(`[data-p="${key}"]`), {
+    label: `Decode speedup over the target alone against context length, ${name}, with full attention and with HiDraft`,
+    x: { log: true, min: 800, max: last * 1.26, ticks, text: tokens, name: "Context length (tokens)" },
+    y: { min: 0, max: top, ticks: Array.from({ length: Math.floor(top) + 1 }, (_, i) => i), text: v => v, name: "Decode speedup (×)" },
+    ref: { at: 1, name: "target alone" },
+    series: [{ name: "With HiDraft", color: O, points: FULL[key].map(r => [r[0], r[2]]) }, { name: "Full attention", color: P, points: FULL[key].map(r => [r[0], r[1]]) }],
+    band: [0, 1],
+    tip: p => tokens(p[0]) + " tokens · " + p[1].toFixed(2) + "×",
+  });
+  full("eagle3", "EAGLE-3 on Llama-3.1-8B", 2.6, 131072, [1024, 8192, 32768, 131072]);
+  full("dspark", "DSpark on Qwen3.8-Flash-Next", 5, 262144, [1024, 4096, 16384, 65536, 262144]);
+
+  const serving = (key, name, xmax, top) => {
+    const d = SERVING[key], w = d.line1, h = d.line4, wl = w[w.length - 1], hl = h[h.length - 1];
+    const per = p => `N = ${p[2]} · ${Math.round(p[0])} tok/s per user · ${p[1].toLocaleString("en-US")} tok/s in total`;
+    chart(document.querySelector(`[data-p="${key}"]`), {
+      label: `Total throughput against per-user speed as concurrent requests grow, on ${name}`,
+      x: { min: 0, max: xmax, ticks: [0, 200, 400, 600], text: v => v, name: "Per-user speed (tok/s)" },
+      y: { min: 0, max: top, ticks: Array.from({ length: Math.floor(top / 2000) + 1 }, (_, i) => i * 2000), text: v => v ? v / 1000 + "K" : "0", name: "Total throughput (tok/s)" },
+      series: [
+        { name: "HiDraft", color: O, points: h, end: { dx: 9, dy: -4, text: p => "N = " + p[2] } },
+        { name: "No overlap", color: T, points: d.line3 },
+        { name: "DFlash2 (window)", color: B, points: w },
+        { name: "No offload", color: K, dash: true, points: d.line2, end: { dx: 10, dy: 4, text: p => "N = " + p[2] } },
+      ],
+      band: [0, 1],
+      arrows: [  /* the gain over the window: peak throughput at the largest N, and single-request speed at N = 1 */
+        { from: [wl[0], wl[1]], to: [wl[0], hl[1]], guide: [wl[0], hl[1], hl[0], hl[1]], text: (hl[1] / wl[1]).toFixed(1) + "×", dx: -7, dy: 4, anchor: "end" },
+        { from: [w[0][0], w[0][1]], to: [h[0][0], w[0][1]], guide: [h[0][0], w[0][1], h[0][0], h[0][1]], text: (h[0][0] / w[0][0]).toFixed(1) + "×", dx: 0, dy: -8, anchor: "middle" },
+      ],
+      tip: per,
+    });
+  };
+  serving("alb", "AgentLongBench", 720, 4750);
+  serving("lp", "LongProc", 800, 6900);
 })();
 </script>
 <script>window.MathJax = { tex: { inlineMath: [["\\(", "\\)"]], displayMath: [["\\[", "\\]"]] }, svg: { fontCache: "global" } };</script>
