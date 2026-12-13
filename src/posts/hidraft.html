@@ -280,9 +280,9 @@ table.acc th[colspan] { text-align: center; }
     <p class="authors">Po-Shen Chen<sup>1*</sup>, Brian J Chan<sup>1,2*</sup>, Chi-Chih Chang<sup>2*</sup>, Yahya Emara<sup>2</sup>, Hen-Hsen Huang<sup>3</sup>, Mohamed Abdelfattah<sup>2</sup>, Kai-Chiang Wu<sup>1</sup></p>
     <p class="affil"><sup>1</sup>National Yang Ming Chiao Tung University · <sup>2</sup>Cornell University · <sup>3</sup>Institute of Information Science, Academia Sinica · <sup>*</sup>Equal contribution</p>
     <div class="links">
-      <a class="btn" href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">
+      <a class="btn" href="https://arxiv.org/abs/2612.14420" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>
-        Paper (PDF)</a>
+        Paper (arXiv)</a>
       <a class="btn" href="https://github.com/sharar-project/HiDraft" target="_blank" rel="noopener" title="The repository has the paper; the code is coming soon">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
         Code (soon)</a>
@@ -435,7 +435,7 @@ table.acc th[colspan] { text-align: center; }
       <div class="keys"><span><i style="background:#5a8fd8"></i>DFlash2 (window)</span><span><i class="dash"></i>No offload</span><span><i style="background:#3f9e9a"></i>No overlap</span><span><i style="background:#f2a23a"></i>HiDraft</span></div>
     </div>
     <p class="figcap"><b>Figure 8.</b> Total throughput against per-user speed for DFlash2 on Qwen3.8-Flash-Next, as the number of concurrent requests \(N\) grows along each line. The arrows give HiDraft's gain over the window: in peak throughput at the largest \(N\), and in single-request speed. The shaded band is the gain from overlapping the fetch with verification. "No offload" ends where it runs out of GPU memory.</p>
-    <p>The <a href="https://github.com/sharar-project/HiDraft/blob/main/paper/HiDraft.pdf" target="_blank" rel="noopener">paper</a> has the full setup, an ablation of each part of the selection, and a comparison with refreshing the selection less often.</p>
+    <p>The <a href="https://arxiv.org/abs/2612.14420" target="_blank" rel="noopener">paper</a> has the full setup, an ablation of each part of the selection, and a comparison with refreshing the selection less often.</p>
 
     <h3>Hibana on a single DGX Spark</h3>
     <p>The results above are the paper's, measured in SGLang. We also implemented HiDraft in <a href="https://github.com/sharar-project/hibana" target="_blank" rel="noopener">Hibana</a>, the Sharar project's inference engine for the DGX Spark, with the SSD as the page store. <b>This feature has not landed in Sharar yet</b>; the Hibana results below are from a development branch. Inkling-2-Mini with its DFlash2 drafter decodes 43% to 61% faster on the long-context benchmarks RULER v2 and MRCR v2, and 36% to 43% faster on 16K SPEED-Bench prompts, with unchanged output (Figure 9).</p>
