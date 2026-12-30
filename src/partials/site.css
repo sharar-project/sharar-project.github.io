@@ -1,14 +1,14 @@
 /* Shared by the home page and the blog index. Layout: a 1080px column on white; sticky nav; gray panels for figures and cards. */
 :root {
   --bg: #ffffff;
-  --surface: #f5f5f7;
-  --sunk: #e8e8ed;
-  --ink: #1d1d1f;
-  --ink-2: #515154;
-  --ink-3: #86868b;
-  --rule: #d2d2d7;
-  --accent: #a31f34;      /* Sharar red, the paper figures' color */
-  --accent-soft: #f6e4e7;
+  --surface: #f5f1f1;
+  --sunk: #eae3e4;
+  --ink: #000000;
+  --ink-2: #5d5658;
+  --ink-3: #7a7073;
+  --rule: #d4c7c9;
+  --accent: #b0102a;      /* Hibana red, the paper figures' color */
+  --accent-soft: #f8d4d2;
   --f-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif;
   --f-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", Arial, sans-serif;
   --f-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;

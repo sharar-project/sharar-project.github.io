@@ -1,0 +1,113 @@
+<title>Hibana: Fast Local Inference for AI Agents on NVIDIA DGX Spark</title>
+<meta name="description" content="Hibana is an inference engine for the NVIDIA DGX Spark. It runs open models of up to 125B parameters on one Spark, for many agents at once, behind OpenAI- and Anthropic-compatible APIs.">
+<style>
+/*__SITE_CSS__*/
+/* page: a white sheet with the dotted edge of the Hibana UI library showing on both sides */
+html { background: var(--bg); }
+body { background: var(--texture) 0 0 / 60px 60px repeat, var(--bg); }
+.sheet { margin-inline: 12px; padding: 0 24px 24px; background: var(--bg); }
+.sheet > * { max-width: 1680px; margin-inline: auto; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 12px; }
+.hero { padding-block: 64px 0; }
+.hero h1 { font-size: clamp(2.5rem, 4.6vw, 4.25rem); letter-spacing: -0.03em; line-height: 1.05; margin-left: -0.03em; }
+.lede { font-size: 1.125rem; line-height: 1.45; color: var(--ink); max-width: 44ch; }
+.cta { display: flex; gap: 12px; flex-wrap: wrap; }
+.band { margin-top: 144px; scroll-margin-top: 96px; }
+.band > header { display: grid; gap: 20px; margin-bottom: 40px; }
+.band h2 { font-size: clamp(1.875rem, 3vw, 2.75rem); letter-spacing: -0.03em; line-height: 1.1; }
+.band > header p { font-size: 1.125rem; color: var(--ink-2); max-width: 56ch; }
+@media (max-width: 760px) {
+  .sheet { margin-inline: 8px; padding: 0 10px 10px; }
+  .hero { padding-top: 28px; }
+  .band { margin-top: 80px; }
+  .band > header { margin-bottom: 28px; }
+}
+.hero h1 { max-width: 16ch; }
+.intro { margin-top: 36px; align-items: end; }
+.intro .lede { grid-column: span 5; }
+.intro .cta { grid-column: 9 / -1; justify-content: flex-end; }
+.hw { margin-top: 48px; padding: 12px 0; color: var(--ink-2); font-size: 0.9375rem; }
+.stats { row-gap: 12px; }
+.stat { grid-column: span 4; padding: 24px 0 8px; border-top: 1px solid var(--rule); }
+.stat .big { font-size: clamp(3rem, 5vw, 4.5rem); line-height: 1; letter-spacing: -0.05em !important; }
+.stat .what { font-size: 1.125rem; }
+.stats-note { margin-top: 12px; font-size: 0.875rem; color: var(--ink-2); }
+.cards { row-gap: 12px; }
+.idea { grid-column: span 4; min-height: 280px; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; background: var(--surface); text-decoration: none; transition: background .4s var(--ease), color .4s var(--ease); }
+.idea .badge { background: var(--bg); }
+.idea h3 { font-size: 1.75rem; }
+.idea p { margin-top: 10px; color: var(--ink-2); max-width: 36ch; transition: color .4s var(--ease); }
+.more { display: inline-flex; align-items: center; gap: 10px; margin-top: 24px; }
+.idea:hover, .idea:focus-visible { background: var(--ink); color: var(--bg); }
+.idea:is(:hover, :focus-visible) p { color: var(--on-ink-2); }
+.idea:is(:hover, :focus-visible) .badge { color: var(--ink); }
+.tool { grid-column: span 4; padding: 20px 24px 0 0; border-top: 1px solid var(--ink); }
+.tool h3 { font-size: 1.375rem; }
+.tool p { margin-top: 10px; color: var(--ink-2); max-width: 40ch; }
+.tool code { font: 0.875rem var(--f-mono); color: var(--ink); background: var(--surface); padding: 2px 5px; }
+@media (max-width: 1000px) {
+  .intro .lede, .intro .cta, .stat, .idea, .tool { grid-column: 1 / -1; }
+  .intro .cta { margin-top: 28px; justify-content: flex-start; }
+    .idea { min-height: 260px; padding: 18px; }
+  .tool { padding-bottom: 28px; }
+}
+</style>
+
+<!--__NAV__-->
+
+<main class="sheet">
+  <header class="hero">
+    <h1>How Hibana runs large models fast</h1>
+    <div class="intro grid">
+      <p class="lede">Hibana is an inference engine for the NVIDIA DGX Spark. It runs open models of up to 125B parameters on one Spark, for many agents at once, behind OpenAI- and Anthropic-compatible APIs.</p>
+      <div class="cta"><a class="btn go" href="{{ROOT}}#start">Get started</a><a class="btn go ghost" href="{{ROOT}}blog/hibana/">Read the paper</a></div>
+    </div>
+    <p class="hw">One GB10 · 128 GB unified memory · 262K context · Apache 2.0</p>
+  </header>
+
+  <div class="stats grid">
+    <div class="stat"><div class="big num">4.3×</div><div class="what">higher decoding throughput</div></div>
+    <div class="stat"><div class="big num">3.1×</div><div class="what">more agentic tasks per hour</div></div>
+    <div class="stat"><div class="big num">2.1×</div><div class="what">faster for a single user</div></div>
+  </div>
+  <p class="stats-note">Qwen3.8-Flash-Next on one DGX Spark, against the fastest of vLLM, llama.cpp, and TensorFold.</p>
+
+  <section class="band" id="how">
+    <header><h2>Built for unified memory</h2><p>On a DGX Spark, the model and every agent's history share one memory. Hibana is designed around that.</p></header>
+    <div class="cards grid">
+      <a class="idea" href="{{ROOT}}blog/hibana/#surgery"><span class="badge">Fewer bytes per token</span><div><h3>Model surgery</h3><p>3-bit weights, INT8 recurrent state, and a 2-bit draft head.</p><span class="more">Read more <span class="tri"></span></span></div></a>
+      <a class="idea" href="{{ROOT}}blog/hibana/#memory"><span class="badge">No recomputation between turns</span><div><h3>SSD session cache</h3><p>Every agent's state survives across turns, on the SSD when GPU memory is full.</p><span class="more">Read more <span class="tri"></span></span></div></a>
+      <a class="idea" href="{{ROOT}}blog/hibana/#speculation"><span class="badge">More tokens per weight read</span><div><h3>Adaptive speculation</h3><p>Shared experts across drafted tokens, and draft lengths that follow acceptance.</p><span class="more">Read more <span class="tri"></span></span></div></a>
+    </div>
+  </section>
+
+  <section class="band" id="models">
+    <header><h2>Models</h2><p>Hibana runs {{MODEL_COUNT}} open-weight models. See the speed, quality and download size of each, and the command that starts it.</p></header>
+    <a class="btn go" href="{{ROOT}}models/">See all models</a>
+  </section>
+
+  <section class="band" id="tools">
+    <header><h2>Works with your agents</h2><p>Point any OpenAI or Anthropic client at the server, or let Hibana launch the agent for you.</p></header>
+    <div class="grid">
+      <div class="tool"><h3>Coding agents</h3><p><code>hibana launch claude</code> starts Claude Code on the served model. Also opencode and aider.</p></div>
+      <div class="tool"><h3>OpenAI and Anthropic APIs</h3><p>Chat completions at <code>/v1</code>, Messages at the root, with tool calls and constrained output.</p></div>
+      <div class="tool"><h3>Images</h3><p>Nemotron 3.5 Super reads images by default. The Qwen models and NemoChonk do with <code>HIBANA_VISION=1</code>.</p></div>
+    </div>
+  </section>
+
+  <section class="band" id="machines">
+    <header><h2>One Spark or several</h2><p>Start on a single DGX Spark, and add more for speed or for more agents.</p></header>
+    <div class="grid">
+      <div class="tool"><h3>Split one model</h3><p>Add <code>--tp 2</code> or <code>--tp 4</code> to run a Qwen model or Nemotron across Sparks linked by their ConnectX ports.</p></div>
+      <div class="tool"><h3>Copy it to each Spark</h3><p>Add <code>--dp</code> and the number of Sparks to serve more requests from one address.</p></div>
+      <div class="tool"><h3>Jetson AGX Thor</h3><p>Hibana also runs on a single Jetson AGX Thor.</p></div>
+    </div>
+  </section>
+
+  <section class="band" id="blog">
+    <header><h2>From the blog</h2></header>
+    <!--__POST:hibana__-->
+  </section>
+</main>
+
+<!--__FOOTER__-->

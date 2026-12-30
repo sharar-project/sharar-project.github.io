@@ -1,16 +1,17 @@
 # sharar-project.github.io
 
-The Sharar website, served at https://sharar-project.github.io. Every push to `main` builds the pages with
+The Hibana website, served at https://sharar-project.github.io. Every push to `main` builds the pages with
 `tools/build.py` and deploys them through GitHub Actions (`.github/workflows/pages.yml`).
 
-An umbrella site for model- and hardware-specific inference projects, with Sharar as the first project. `src/` holds
+An umbrella site for model- and hardware-specific inference projects, with Hibana as the first project. `src/` holds
 the pages, `src/partials/` the shared CSS, navs, footer, post card and search box; `tools/build.py` assembles them. The
 umbrella's working name is the `SITE` constant in `tools/build.py`.
 
 | Page | Source | Address |
 |---|---|---|
 | Umbrella home | `src/index.html` | `/` |
-| Sharar overview | `src/sharar.html` | `/projects/sharar/` |
+| Hibana overview | `src/overview.html` | `/projects/hibana/` |
+| Models | `src/models.html`, `data/models.json` | `/models/` |
 | Blog index | `src/blog.html` | `/blog/` |
 | A post | `src/posts/<slug>.html` | `/blog/<slug>/` |
 
@@ -59,6 +60,26 @@ card (the blog index), and `<!--__POST:<slug>__-->` one post's card (the overvie
 On a post the side menu is its "On this page" list (`src/partials/post-toc.html`): `build.py` builds it from the
 post's `<section id>`s and their `<h2>`s, plus the `<h3>`s inside them, which it gives ids. A new project gets
 `src/<name>.html`, an entry in `PAGES` in `tools/build.py`, and a card on the home page.
+
+## Models
+
+`data/models.json` lists every model Hibana runs, newest first. The Models page, the list on Home (the newest seven that run on one
+Spark), the model counts and the site search all read it, so adding a model is one new entry at the top:
+
+| Field | Meaning |
+|---|---|
+| `id` | the name `hibana serve` takes; also the model's address, `/models/#<id>` |
+| `icon` | a name from the icon catalog, or `""` for a plain box (`src/icons/README.md`) |
+| `gb` | download sizes: the `model`, and its 3-bit copy `w3` (0 if it has none) |
+| `images` | `yes`, `no`, or `optional` (needs `HIBANA_VISION=1`) |
+| `sparks` | how many Sparks it can run on |
+| `first` | optional: what to do before starting it |
+| `speed` | optional: tokens per second for one request on one Spark, the `test`, and `vllm` on the same test |
+| `quality` | optional: the fast profile's `score` in percent, the `test` (short and `full` name), and the `exact` profile's score |
+
+Leave out `speed` or `quality` until the Hibana team has measured it; the page then says it is not published. The tests differ between
+models, so the page never sorts by them. The current numbers come from `data/results.json`, the Hibana and HiDraft posts,
+`docs/{muse,qwen4,inkling,nemotron}.md` in sharar-project/hibana at cab3020, and its pull requests 42 (NemoChonk) and 51 (Muse's quality).
 
 ## Links
 

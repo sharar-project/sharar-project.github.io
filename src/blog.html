@@ -1,21 +1,38 @@
-<title>Sharar Blog</title>
+<title>Hibana Blog</title>
 <meta name="description" content="Papers, engine internals, and benchmarks on model- and hardware-specific inference.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap">
 <style>
 /*__SITE_CSS__*/
-.blog-head { padding-block: 56px 28px; display: grid; gap: 10px; }
-.blog-head h1 { font-size: clamp(2.2rem, 5vw, 3rem); font-weight: 700; letter-spacing: -0.035em; }
-.blog-head p { color: var(--ink-2); font-size: 1.125rem; max-width: 60ch; }
-.list { display: grid; gap: 18px; }
-.list-note { font-size: 0.875rem; color: var(--ink-3); margin-top: 6px; }
+/* page: a white sheet with the dotted edge of the Hibana UI library showing on both sides */
+html { background: var(--bg); }
+body { background: var(--texture) 0 0 / 60px 60px repeat, var(--bg); }
+.sheet { margin-inline: 12px; padding: 0 24px 24px; background: var(--bg); }
+.sheet > * { max-width: 1680px; margin-inline: auto; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 12px; }
+.hero { padding-block: 64px 0; }
+.hero h1 { font-size: clamp(2.5rem, 4.6vw, 4.25rem); letter-spacing: -0.03em; line-height: 1.05; margin-left: -0.03em; }
+.lede { font-size: 1.125rem; line-height: 1.45; color: var(--ink); max-width: 44ch; }
+.cta { display: flex; gap: 12px; flex-wrap: wrap; }
+.band { margin-top: 144px; scroll-margin-top: 96px; }
+.band > header { display: grid; gap: 20px; margin-bottom: 40px; }
+.band h2 { font-size: clamp(1.875rem, 3vw, 2.75rem); letter-spacing: -0.03em; line-height: 1.1; }
+.band > header p { font-size: 1.125rem; color: var(--ink-2); max-width: 56ch; }
+@media (max-width: 760px) {
+  .sheet { margin-inline: 8px; padding: 0 10px 10px; }
+  .hero { padding-top: 28px; }
+  .band { margin-top: 80px; }
+  .band > header { margin-bottom: 28px; }
+}
+.blog-head { display: grid; gap: 24px; padding-bottom: 64px; }
+.list-note { padding: 24px 0 0; border-top: 1px solid var(--rule); color: var(--ink-2); }
+.post-card { padding-block: 24px 48px; }
 </style>
 
 <!--__NAV__-->
 
-<main class="wrap">
-  <header class="blog-head">
+<main class="sheet">
+  <header class="hero blog-head">
     <h1>Blog</h1>
-    <p>Papers, engine internals, and benchmarks on model- and hardware-specific inference.</p>
+    <p class="lede">Papers, engine internals, and benchmarks on model- and hardware-specific inference.</p>
   </header>
   <div class="list">
     <!--__POSTS__-->
