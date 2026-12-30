@@ -1,0 +1,83 @@
+<title>Hibana brand: logos, icons and colors</title>
+<meta name="description" content="Download the Hibana logo, symbol, app icon and logo guide, and copy the brand colors.">
+<!-- The files are in src/brand/. tools/build.py copies them to brand/kit/ and packs the same folder as brand/hibana-logo-kit.zip. -->
+<style>
+/*__SITE_CSS__*/
+html { background: var(--bg); }
+body { background: var(--texture) 0 0 / 60px 60px repeat, var(--bg); }
+.sheet { padding: 64px 24px 24px; background: var(--bg); }
+.sheet h1 { font-size: clamp(2.5rem, 4.6vw, 4.25rem); letter-spacing: -.03em; line-height: 1.05; margin-left: -.03em; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 28px; margin-top: 24px; }
+.top p { max-width: 44ch; font-size: 1.125rem; line-height: 1.45; } .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+.band { margin-top: 88px; scroll-margin-top: 96px; } .band h2 { font-size: clamp(1.875rem, 3vw, 2.75rem); letter-spacing: -.03em; line-height: 1.1; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 20px; }
+.tone { display: flex; } .tone button { height: 36px; padding: 0 14px; border: 0; background: none; color: var(--ink-2); font: .9375rem var(--f-body); cursor: pointer; } .tone button:hover { background: var(--surface); color: var(--ink); } .tone button[aria-pressed="true"] { background: var(--sunk); color: var(--ink); }
+.two, .three, .four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 12px; } .three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pic { display: grid; place-items: center; height: 300px; padding: 24px; background: #f5f1f1; } .pic img { display: block; width: var(--w); max-width: 100%; max-height: 100%; object-fit: contain; }
+[data-tone="color-on-dark"] .pic { background: #121011; } [data-tone="white"] .pic { background: #b0102a; } [data-theme="dark"] [data-tone="color-on-dark"] .pic { background: #000; }
+.row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 16px; margin-top: 12px; } .row h3 { font-size: 1.25rem; }
+.get { display: flex; gap: 16px; } .get a { display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; font: .875rem var(--f-mono); text-decoration: none; } .get a:hover { color: var(--accent); }
+.get svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.sub { margin-top: 2px; color: var(--ink-2); font-size: .9375rem; }
+.color { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: 1rem/1.5 var(--f-body); text-align: left; cursor: pointer; } .color i { display: block; height: 140px; margin-bottom: 12px; background: var(--c); box-shadow: inset 0 0 0 1px var(--rule); }
+.color b { display: block; font-size: 1.25rem; font-weight: 400; letter-spacing: -.02em; } .color code { font: .875rem var(--f-mono); } .color:hover code { color: var(--accent); } .color span { display: block; color: var(--ink-2); font-size: .9375rem; }
+.rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; } .rules div { padding: 20px 24px 0 0; border-top: 1px solid var(--ink); } .rules h3 { font-size: 1.375rem; } .rules p { margin-top: 10px; max-width: 40ch; color: var(--ink-2); }
+@media (max-width: 1000px) { .three, .four { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rules { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+@media (max-width: 760px) { .sheet { padding: 32px 10px 10px; } .band { margin-top: 64px; } .two, .three { grid-template-columns: minmax(0, 1fr); } .pic { height: 220px; } .pic img { width: min(var(--w) * .78, 100%); } .tone { width: 100%; } .tone button { flex: auto; padding: 0 6px; font-size: .875rem; } .color i { height: 96px; } .get a { padding: 10px 0; } }
+</style>
+
+<!--__NAV__-->
+
+<main class="sheet">
+  <h1>Brand</h1>
+  <div class="top"><p>Logos, icons and colors for writing about Hibana or building with it.</p>
+    <div class="cta"><a class="btn" href="{{ROOT}}brand/hibana-logo-kit.zip" download>Download everything ({{KIT_SIZE}})</a><a class="btn ghost" href="{{ROOT}}brand/kit/hibana-logo-guide.pdf" target="_blank">Logo guide (PDF)</a></div></div>
+
+  <section class="band" id="logos" data-tone="color">
+    <div class="head"><h2>Logos</h2><div class="tone" role="group" aria-label="Logo color" hidden><button type="button" data-set="color" aria-pressed="true">On light</button><button type="button" data-set="color-on-dark" aria-pressed="false">On dark</button><button type="button" data-set="white" aria-pressed="false">White</button><button type="button" data-set="black" aria-pressed="false">Black</button></div></div>
+    <div class="two">
+      <!--__LOGO_TILES__-->
+    </div>
+  </section>
+
+  <section class="band" id="icons">
+    <div class="head"><h2>Icons and images</h2></div>
+    <div class="three">
+      <div><div class="pic"><img style="--w:190px" src="{{ROOT}}brand/kit/mac/app-icon.svg" alt="Hibana app icon"></div><div class="row"><h3>App icon</h3><nav class="get" aria-label="Download the app icon">{{GET:mac/app-icon.svg}}{{GET:mac/app-icon-1024.png}}{{GET:mac/Hibana.icns}}</nav></div><p class="sub">Includes the Mac shape and margin</p></div>
+      <div><div class="pic"><img style="--w:154px" src="{{ROOT}}brand/kit/github/avatar-500.png" alt="Hibana profile picture"></div><div class="row"><h3>Profile picture</h3><nav class="get" aria-label="Download the profile picture">{{GET:github/avatar-500.png}}</nav></div><p class="sub">500 × 500</p></div>
+      <div><div class="pic"><img style="--w:340px" src="{{ROOT}}brand/kit/github/social-preview.png" alt="Hibana social preview image"></div><div class="row"><h3>Social preview</h3><nav class="get" aria-label="Download the social preview">{{GET:github/social-preview.png}}</nav></div><p class="sub">1280 × 640</p></div>
+    </div>
+  </section>
+
+  <section class="band" id="colors">
+    <div class="head"><h2>Colors</h2></div>
+    <div class="four">
+      <button type="button" class="color" style="--c:#b0102a" data-copy="#B0102A"><i></i><b>Hibana red</b><code>#B0102A</code><span>On light backgrounds</span></button>
+      <button type="button" class="color" style="--c:#f45058" data-copy="#F45058"><i></i><b>Bright red</b><code>#F45058</code><span>On dark backgrounds</span></button>
+      <button type="button" class="color" style="--c:#000000" data-copy="#000000"><i></i><b>Black</b><code>#000000</code><span>The name, and one-color logos</span></button>
+      <button type="button" class="color" style="--c:#ffffff" data-copy="#FFFFFF"><i></i><b>White</b><code>#FFFFFF</code><span>On red or dark backgrounds</span></button>
+    </div>
+  </section>
+
+  <section class="band" id="usage">
+    <h2>Using the logo</h2>
+    <div class="rules">
+      <div><h3>The name</h3><p>Write Hibana with a capital H. It means “spark” in Japanese. The project was formerly called Sharar.</p></div>
+      <div><h3>Space and size</h3><p>Leave a margin of at least two stem widths on every side. Keep the full logo at least 88 pixels wide. Under 48 pixels, use the “small” symbol from the full download.</p></div>
+      <div><h3>Please avoid</h3><p>Don't stretch, rotate or recolor the logo, add shadows or effects, or put the red logo on red. Don't use it to suggest that Hibana endorses your project.</p></div>
+    </div>
+  </section>
+</main>
+
+<!--__FOOTER__-->
+<script>
+(() => {
+  // one switch shows all four logos in a color; a file that doesn't exist in that color loses its link
+  const box = document.getElementById("logos"), tone = box.querySelector(".tone"); tone.hidden = false;
+  tone.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const t = b.dataset.set; box.dataset.tone = t;
+    tone.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    box.querySelectorAll("[data-files]").forEach(d => { const f = JSON.parse(d.dataset.files)[t]; d.querySelector("img").src = "{{ROOT}}brand/kit/" + f.svg; d.querySelectorAll(".get a").forEach(a => { const p = f[a.dataset.k]; a.hidden = !p; if (p) a.href = "{{ROOT}}brand/kit/" + p; }); }); });
+  document.querySelectorAll("[data-copy]").forEach(b => { const c = b.querySelector("code"), v = b.dataset.copy; let t; b.setAttribute("aria-label", `Copy ${b.querySelector("b").textContent}, ${v}`);
+    b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(v); c.textContent = "Copied"; clearTimeout(t); t = setTimeout(() => c.textContent = v, 1400); } catch { getSelection().selectAllChildren(c); } }); });
+})();
+</script>

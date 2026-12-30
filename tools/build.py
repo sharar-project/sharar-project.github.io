@@ -13,10 +13,12 @@ menu, the feed, the sitemap and the search index (site/search.json, read by src/
 import base64
 import difflib
 import html
+import io
 import json
 import re
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
@@ -34,6 +36,7 @@ PAGES = [  # (source, output, path back to the site root, current nav item, name
     ("overview.html", "projects/hibana/index.html", "../../", "overview", "Hibana overview"),
     ("models.html", "models/index.html", "../", "models", "Models"),
     ("blog.html", "blog/index.html", "../", "blog", "Blog"),
+    ("brand.html", "brand/index.html", "../", "brand", "Brand"),  # linked from the footer only
 ]
 # the Hibana logo from the Hibana UI library (hibana-logo.svg); the word follows the text color, the footer brightens the spark
 # The nav size of the library's logo, 117 by 23 pixels: the spark is only scaled; the letters' stems, tops and feet are
@@ -265,6 +268,47 @@ MODELS = json.loads((ROOT / "data/models.json").read_text())  # every model Hiba
 MODEL_ICONS = model_icons(MODELS, ICONS)
 
 
+
+# the brand page: src/brand/ is served file by file at brand/kit/, and as one zip
+BRAND = SRC / "brand"
+BRAND_FILES = sorted(p for p in BRAND.rglob("*") if p.is_file() and not p.name.startswith("."))
+
+
+def brand_zip():
+    """src/brand/ as a zip with fixed dates, so the same files always give the same zip."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for p in BRAND_FILES:
+            z.writestr(zipfile.ZipInfo(f"hibana-logo-kit/{p.relative_to(BRAND)}", (2026, 1, 1, 0, 0, 0)), p.read_bytes(), zipfile.ZIP_DEFLATED)
+    return out.getvalue()
+
+
+KIT = brand_zip()
+
+
+def download(path, kind=""):
+    """A link that downloads one file of the kit, named by its type (Lucide's download icon)."""
+    assert (BRAND / path).is_file(), f"no {path} in src/brand/"
+    k = Path(path).suffix[1:]
+    key = f' data-k="{k}"' if kind else ""
+    return (f'<a href="{{{{ROOT}}}}brand/kit/{path}" download{key}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3"/>'
+            f'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>{k.upper()}</a>')
+
+
+def logo_tiles():
+    """The brand page's four logos. Each names its files by color; the page's switch picks one. The name alone is black or white."""
+    tiles = []
+    for name, title, width in (("horizontal", "Logo", 380), ("wordmark", "Name", 300), ("symbol", "Symbol", 170), ("stacked", "Stacked logo", 230)):
+        files = {}
+        for tone in ("color", "color-on-dark", "white", "black"):
+            t = {"color": "black", "color-on-dark": "white"}.get(tone, tone) if name == "wordmark" else tone
+            files[tone] = {k: f"{d}/hibana-{name}-{t}.{k}" for d, k in (("logo", "svg"), ("png", "png"), ("print", "pdf")) if (BRAND / f"{d}/hibana-{name}-{t}.{k}").is_file()}
+        links = "".join(download(f, "k") for f in files["color"].values())
+        tiles.append(f"""<div data-files='{json.dumps(files)}'><div class="pic"><img style="--w:{width}px" src="{{{{ROOT}}}}brand/kit/{files["color"]["svg"]}" alt="Hibana {title.lower()}"></div>"""
+                     f'<div class="row"><h3>{title}</h3><nav class="get" aria-label="Download the {title.lower()}">{links}</nav></div></div>')
+    return "\n      ".join(tiles)
+
+
 def render(src, root, current, sub, text=None, out=None, hosted=False):
     """One page, ready to serve. `text` replaces the source file's contents (tools/edit.py renders unsaved markup).
     With `out` (the page's output path) the head gets the search and share tags. `hosted` is the copy for GitHub Pages:
@@ -289,9 +333,11 @@ def render(src, root, current, sub, text=None, out=None, hosted=False):
                 .replace("<!--__SIDEBAR__-->", side)
                 .replace("<!--__FOOTER__-->", PARTS["footer.html"])
                 .replace("<!--__MODELS__-->", model_sections(MODELS)).replace("{{MODEL_COUNT}}", str(len(MODELS)))
+                .replace("<!--__LOGO_TILES__-->", logo_tiles()).replace("{{KIT_SIZE}}", f"{len(KIT) / 1000:.0f} KB")
                 .replace("/*__FIT_ICON__*/", PARTS["fit-icon.js"]).replace("/*__ICONS__*/{}", json.dumps(MODEL_ICONS))
                 .replace("<!--__POSTS__-->", "\n".join(map(post_card, POSTS)))  # every post, newest first
                 .replace("/*__RESULTS__*/", (ROOT / "data/results.json").read_text().replace("</", "<\\/")))
+    page = re.sub(r"\{\{GET:([\w./-]+)\}\}", lambda m: download(m.group(1)), page)  # one file of the brand kit
     page = re.sub(r"<!--__POST:([\w-]+)__-->", lambda m: post_card(BY_SRC[f"posts/{m.group(1)}.html"]), page)  # one post's card
     # any other data file: /*__DATA:name.json__*/ inlines data/name.json
     page = re.sub(r"/\*__DATA:([\w.-]+)__\*/", lambda m: (ROOT / "data" / m.group(1)).read_text().strip().replace("</", "<\\/"), page)
@@ -385,6 +431,13 @@ def main():
     (ROOT / "dist/icons").mkdir(parents=True, exist_ok=True)
     page = render("icons-catalog.html", "../", "icons", "Icons", out="icons/index.html").replace("/*__ALL_ICONS__*/{}", json.dumps(ICONS))
     (ROOT / "dist/icons/index.html").write_text(full_page(page).replace("<!--FAVICON-->", FAVICON))
+
+    for base in ("dist", "site"):
+        for f in BRAND_FILES:
+            p = ROOT / base / "brand/kit" / f.relative_to(BRAND)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(f.read_bytes())
+        (ROOT / base / "brand/hibana-logo-kit.zip").write_bytes(KIT)
 
     # site-wide files served from the root (favicons; tools/make_favicons.py renders them from favicon.svg)
     for f in (SRC / "static").iterdir():
