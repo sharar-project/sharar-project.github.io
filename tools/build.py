@@ -310,6 +310,9 @@ def render(src, root, current, sub, text=None, out=None, hosted=False):
     page = re.sub(r"\{\{IMG:([\w.-]+)\}\}", lambda m: f"{root}assets/{m.group(1)}" if hosted else
                   f"data:image/{MIME[Path(m.group(1)).suffix]};base64,"
                   + base64.b64encode((SRC / "assets" / m.group(1)).read_bytes()).decode(), page)
+    # the fonts, as files on the site and inside the page in the artifact preview
+    page = re.sub(r"\{\{FONT:([\w.-]+)\}\}", lambda m: f"{root}fonts/{m.group(1)}" if hosted else
+                  "data:font/woff2;base64," + base64.b64encode((SRC / "fonts" / m.group(1)).read_bytes()).decode(), page)
     return page.replace("{{ROOT}}", root).replace("{{SITE}}", SITE)
 
 
@@ -389,9 +392,10 @@ def main():
     # site-wide files served from the root (favicons; tools/make_favicons.py renders them from favicon.svg)
     for f in (SRC / "static").iterdir():
         (ROOT / "site" / f.name).write_bytes(f.read_bytes())
-    (ROOT / "site/assets").mkdir(exist_ok=True)
-    for f in (SRC / "assets").iterdir():  # images as files: search engines index them, pages stay small
-        (ROOT / "site/assets" / f.name).write_bytes(f.read_bytes())
+    for kind in ("assets", "fonts"):  # images and fonts as files: search engines index the images, pages stay small
+        (ROOT / "site" / kind).mkdir(exist_ok=True)
+        for f in (SRC / kind).iterdir():
+            (ROOT / "site" / kind / f.name).write_bytes(f.read_bytes())
     for old, new in MOVED.items():  # keeps old links working (#anchors too); search engines follow it as a move
         root = "../" * old.count("/")
         (ROOT / "site" / old).parent.mkdir(parents=True, exist_ok=True)

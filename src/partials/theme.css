@@ -1,23 +1,22 @@
 /* Hibana UI styling, added after every page's own rules (tools/build.py), so the pages and the posts share one look.
    Tokens and measurements come from the Hibana UI library: square corners, warm greys, black main buttons, red accents.
-   FONTS: Beausite Classic and the dot texture belong to other companies. License or replace them before publishing.
+   FONTS: Hibana Sans, our cut of Zalando Sans, and Geist Mono 1.10.0, served from src/fonts/ (SIL Open Font License; README, "Fonts").
    ICONS: Lucide, copied from lucide-react 0.517.0. Copyright (c) Cole Bemis 2013-2022 (Feather, MIT) and Lucide Contributors 2022,
    ISC License: https://lucide.dev/license */
-@font-face { font-family: beausite; src: url(https://www.baseten.co/_next/static/immutable/media/BeausiteClassic_Clear-s.p.1hfaax--6drv3.woff2) format("woff2"); font-weight: 350; font-display: swap; }
-@font-face { font-family: beausite; src: url(https://www.baseten.co/_next/static/immutable/media/BeausiteClassic_Regular-s.p.2scan0keztda4.woff2) format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: beausite; src: url(https://www.baseten.co/_next/static/immutable/media/BeausiteClassic_Medium-s.p.1s_bc2_if7kcb.woff2) format("woff2"); font-weight: 500; font-display: swap; }
-@font-face { font-family: geistMono; src: url(https://www.baseten.co/_next/static/immutable/media/GeistMono_Regular-s.p.27n6bmpm_6ub9.woff2) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Hibana Sans"; src: url({{FONT:HibanaSans-Regular.woff2}}) format("woff2"); font-weight: 400; size-adjust: 100.8%; ascent-override: 79.37%; descent-override: 19.84%; line-gap-override: 0%; font-display: swap; }
+@font-face { font-family: "Hibana Sans"; src: url({{FONT:HibanaSans-Medium.woff2}}) format("woff2"); font-weight: 500; size-adjust: 100.8%; ascent-override: 79.37%; descent-override: 19.84%; line-gap-override: 0%; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url({{FONT:GeistMono-Variable.woff2}}) format("woff2"); font-weight: 400; font-display: swap; }
 :root {
-  --f-display: beausite, Arial, sans-serif;
-  --f-body: beausite, Arial, sans-serif;
-  --f-mono: geistMono, ui-monospace, Menlo, monospace;
+  --f-display: "Hibana Sans", Arial, sans-serif;
+  --f-body: "Hibana Sans", Arial, sans-serif;
+  --f-mono: "Geist Mono", ui-monospace, Menlo, monospace;
   --panel: #b0102a;     /* the red panel on Home: the same red in both modes */
   --lift: #343233;      /* the stacked edge under a lifted button */
   --on-ink-2: #d4c7c9;  /* quiet text on an --ink background */
   --radius: 0px;
   --ease: cubic-bezier(.75, 0, .1, .99);
-  --texture: url(data:image/png;base64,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);
-  font-synthesis: none;   /* the font stops at 500: no fake bold */
+  --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='10' fill='%23b5aeaf'%3E%3Cpath d='M0 0h1v1H0zM2.5 5h1v1h-1z'/%3E%3C/svg%3E");
+  font-synthesis: none;   /* nothing on the site is heavier than 500: no fake bold */
 }
 body { font-size: 1rem; line-height: 1.5; letter-spacing: 0; }
 h1, h2, h3, .thesis, .subtitle { font-weight: 400; letter-spacing: -0.02em; }
@@ -139,7 +138,7 @@ body:has(.sheet) .nav-inner { max-width: 1368px; margin-inline: auto; }
   --ink: #f5f1f2; --ink-2: #b3aaac; --ink-3: #9c9395;
   --accent: #f45058; --accent-ink: #000000; --accent-soft: #471720;
   --lift: #9c9395; --on-ink-2: #5d5658;
-  --texture: url(data:image/png;base64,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);
+  --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='10' fill='%23393334'%3E%3Cpath d='M0 0h1v1H0zM2.5 5h1v1h-1z'/%3E%3C/svg%3E");
   /* figure colors that would sink into the dark page */
   --e-vllm: #f5f1f2; --e-flare: #8fa3bb; --e-llama: #665f61; --good: #5cb585; --warn: #e0a03c;
   --fix: #f45058; --fix-soft: #471720; --deep: #8fa3bb; --damage: #e8914a; --muted: #7d7577;

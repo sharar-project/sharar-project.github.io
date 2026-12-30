@@ -4,7 +4,7 @@
 /*__SITE_CSS__*/
 /* page: a white sheet with the dotted edge of the Hibana UI library showing on both sides */
 html { background: var(--bg); }
-body { background: var(--texture) 0 0 / 60px 60px repeat, var(--bg); }
+body { background: var(--texture), var(--bg); }
 .sheet { margin-inline: 12px; padding: 0 24px 24px; background: var(--bg); }
 .sheet > * { max-width: 1680px; margin-inline: auto; }
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 12px; }
@@ -29,7 +29,7 @@ body { background: var(--texture) 0 0 / 60px 60px repeat, var(--bg); }
 .hw { margin-top: 48px; padding: 12px 0; color: var(--ink-2); font-size: 0.9375rem; }
 .stats { row-gap: 12px; }
 .stat { grid-column: span 4; padding: 24px 0 8px; border-top: 1px solid var(--rule); }
-.stat .big { font-size: clamp(3rem, 5vw, 4.5rem); line-height: 1; letter-spacing: -0.05em !important; }
+.stat .big { font-size: clamp(3rem, 5vw, 4.5rem); line-height: 1; letter-spacing: -0.035em !important; }
 .stat .what { font-size: 1.125rem; }
 .stats-note { margin-top: 12px; font-size: 0.875rem; color: var(--ink-2); }
 .cards { row-gap: 12px; }

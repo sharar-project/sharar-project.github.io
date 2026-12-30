@@ -118,6 +118,14 @@ After each deploy, `tools/indexnow.py` sends the pages whose `<lastmod>` changed
 Seznam). Google does not use IndexNow; it reads the sitemap. The key file `src/static/72aa5548f6006c14eb299f1a7e3a6447.txt`
 is public by design: keep it at the site root.
 
+## Fonts
+
+`src/fonts/` holds the site's two fonts, both under the SIL Open Font License (see the license files there):
+
+- **Hibana Sans** is [Zalando Sans](https://github.com/zalando/sans) cut to two weights (its 412 and 474, used as 400 and 500), normal width
+  and Latin characters. It has its own name because that license reserves "Zalando" for the original.
+- **Geist Mono** 1.10.0 comes from [Vercel](https://github.com/vercel/geist-font), unchanged.
+
 ## Photo credits
 
 `src/assets/` holds cropped photos from Wikimedia Commons, inlined into the home page at build time:
