@@ -13,6 +13,7 @@ umbrella's working name is the `SITE` constant in `tools/build.py`.
 | Hibana overview | `src/overview.html` | `/projects/hibana/` |
 | Models | `src/models.html`, `data/models.json` | `/models/` |
 | Blog index | `src/blog.html` | `/blog/` |
+| Brand (footer link only) | `src/brand.html`, files in `src/brand/` | `/brand/` |
 | A post | `src/posts/<slug>.html` | `/blog/<slug>/` |
 
 ```bash
