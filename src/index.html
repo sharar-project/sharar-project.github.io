@@ -193,8 +193,8 @@ body { background: var(--texture), var(--bg); }
 <!--__FOOTER__-->
 <script>
 (() => {
-  // the newest seven that run on one Spark; the Models page has the rest. gb: the model and its 3-bit copy (not used by the exact profile)
-  const NEWEST = /*__DATA:models.json__*/.filter(m => m.sparks.includes(1)).slice(0, 7), M = Object.fromEntries(NEWEST.map(m => [m.id, m]));
+  // the newest seven that run on one Spark; the Models page has the rest. download_gb: the model and its 3-bit copy (not used by the exact profile)
+  const NEWEST = /*__MODELS__*/[].filter(m => m.sparks.includes(1)).slice(0, 7), M = Object.fromEntries(NEWEST.map(m => [m.id, m]));
   const st = { model: NEWEST[0].id, profile: "fast", tp: "1", use: "chat" };
   const $ = id => document.getElementById(id);
   $("qs-model").innerHTML = NEWEST.map((m, i) => `<button type="button" data-v="${m.id}"><span>${m.name}${i ? "" : "<i>New</i>"}</span><em>${m.maker}</em><small></small></button>`).join("");
@@ -206,7 +206,7 @@ body { background: var(--texture), var(--bg); }
     const two = $("qs-tp").querySelector('[data-v="2"]');
     two.disabled = !tp2; two.textContent = tp2 ? "Two, linked" : noExact ? "Two (not with exact output)" : "Two (not for this model)";
     press("qs-model", st.model); press("qs-profile", st.profile); press("qs-tp", st.tp); press("qs-with", st.use);
-    const gb = m => m.gb.model + (st.profile === "exact" ? 0 : m.gb.w3);
+    const gb = m => m.download_gb.model + (st.profile === "exact" ? 0 : m.download_gb.w3);
     $("qs-model").querySelectorAll("button").forEach(b => b.lastElementChild.textContent = gb(M[b.dataset.v]) + " GB");
     const flags = (st.tp === "2" ? " --tp 2" : "") + (st.profile === "fast" ? "" : " --" + st.profile);
     lines("qs-cmd", "git clone https://github.com/sharar-project/hibana", "cd hibana &amp;&amp; uv sync", `uv run hibana serve <b>${st.model}${flags}</b>`);

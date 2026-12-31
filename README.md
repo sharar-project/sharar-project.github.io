@@ -11,7 +11,7 @@ umbrella's working name is the `SITE` constant in `tools/build.py`.
 |---|---|---|
 | Umbrella home | `src/index.html` | `/` |
 | Hibana overview | `src/overview.html` | `/projects/hibana/` |
-| Models | `src/models.html`, `data/models.json` | `/models/` |
+| Models | `src/models.html`, `docs/models.json` in sharar-project/hibana | `/models/` |
 | Docs | `src/docs.html`, text from the [hibana](https://github.com/sharar-project/hibana) repository | `/docs/` |
 | Blog index | `src/blog.html` | `/blog/` |
 | Brand (footer link only) | `src/brand.html`, files in `src/brand/` | `/brand/` |
@@ -91,14 +91,18 @@ post's `<section id>`s and their `<h2>`s, plus the `<h3>`s inside them, which it
 
 ## Models
 
-`data/models.json` lists every model Hibana runs, newest first. The Models page, the list on Home (the newest seven that run on one
-Spark), the model counts and the site search all read it, so adding a model is one new entry at the top:
+The models are written in one place, `docs/models.json` in sharar-project/hibana, and read at every build (`tools/models.py`), so a new
+model goes there, newest first. The site shows it after its next build: a push to `main`, or the daily one. The Models page, the list on
+Home (the newest seven that run on one Spark), the model counts and the site search all use it.
+
+`data/models.json` is a copy in the same format. The site uses it only while Hibana's file is missing or has a mistake (the build then
+warns and says what to fix), so update the copy now and then.
 
 | Field | Meaning |
 |---|---|
 | `id` | the name `hibana serve` takes; also the model's address, `/models/#<id>` |
-| `icon` | a name from the icon catalog, or `""` for a plain box (`src/icons/README.md`) |
-| `gb` | download sizes: the `model` with its default drafter, and its 3-bit copy `w3` (0 if it has none) |
+| `maker` | who made it; also picks the logo (`src/icons/README.md`) |
+| `download_gb` | download sizes: the `model` with its default drafter, and its 3-bit copy `w3` (0 if it has none) |
 | `images` | `yes`, `no`, or `optional` (needs `HIBANA_VISION=1`) |
 | `sparks` | how many Sparks it can run on |
 | `first` | optional: what to do before starting it |

@@ -7,7 +7,7 @@ merging to the person you work for.
 `README.md` is the reference. Read its section before you touch:
 
 - **Posts**: adding, renaming or listing a blog post, or its card
-- **Models**: `data/models.json`, or any speed or quality number
+- **Models**: any model, speed or quality number; the list is `docs/models.json` in the hibana repository, `data/models.json` only its copy
 - **Docs**: anything under `/docs/`; the words live in the hibana repository, only the layout is here
 - **Motion**: any animation or transition
 - **Links**: any link between pages

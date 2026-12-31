@@ -11,7 +11,6 @@ menu, the feed, the sitemap and the search index (site/search.json, read by src/
     python3 tools/build.py
 """
 import base64
-import difflib
 import functools
 import html
 import io
@@ -21,11 +20,13 @@ import re
 import subprocess
 import sys
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 
 import copying
 import docs
+import models
 
 SITE = "Hibana"  # the umbrella site's name; one place to change it
 BASE = "https://sharar-project.github.io/"  # the live site: canonical links, share cards and the sitemap point here
@@ -158,6 +159,8 @@ def last_change(src):
         try:
             CHANGED[src] = git("log", "-1", "--format=%cI", "--", *map(str, paths)) or None \
                 if git("rev-parse", "--is-shallow-repository") == "false" else None
+            if CHANGED[src] and "/*__MODELS__*/" in text:  # or when the list of models did, in the Hibana repository
+                CHANGED[src] = max(filter(None, [CHANGED[src], MODELS_CHANGED]), key=datetime.fromisoformat)
         except (OSError, subprocess.CalledProcessError):
             CHANGED[src] = None
     return CHANGED[src]
@@ -319,25 +322,13 @@ def load_icons():
     return icons
 
 
-def model_icons(models, icons):
-    """The icons the models ask for by name."""
-    for m in models:
-        name = m["icon"]
-        if not name:
-            print(f"note: {m['name']} has no icon, so its card shows the box")
-        elif name not in icons:
-            near = difflib.get_close_matches(name.lower(), icons, 4, .5)
-            sys.exit(f'{m["name"]}: no icon is named "{name}".' + (f" Did you mean {', '.join(near)}?" if near else "") + " All names: dist/icons/index.html")
-    return {m["icon"]: {"art": icons[m["icon"]]["art"]} for m in models if m["icon"]}
-
-
 def model_sections(models):
     """The models as plain sections: what search engines, the site search and readers without scripts get."""
     x = lambda t: html.escape(t, quote=False)
     def about(m):
         v, q, n = m.get("speed"), m.get("quality"), m["sparks"]
         return " ".join(filter(None, [
-            f'{x(m["about"])} By {x(m["maker"])}. {m["parameters"]} parameters, {m["gb"]["model"] + m["gb"]["w3"]} GB download.',
+            f'{x(m["about"])} By {x(m["maker"])}. {m["parameters"]} parameters, {m["download_gb"]["model"] + m["download_gb"]["w3"]} GB download.',
             "Reads images." if m["images"] != "no" else "", f"Needs {n[0]} Sparks." if n[0] > 1 else "",
             f'{v["tok_s"]:.0f} tokens per second for one request ({x(v["test"])}).' if v else "",
             f'Quality: {q["score"]:.1f}% ({x(q["full"])}).' if q else "",
@@ -347,8 +338,8 @@ def model_sections(models):
 
 
 ICONS = load_icons()
-MODELS = json.loads((ROOT / "data/models.json").read_text())  # every model Hibana runs, newest first (README, "Models")
-MODEL_ICONS = model_icons(MODELS, ICONS)
+MODELS, MODELS_CHANGED = models.load(ICONS)  # every model Hibana runs, newest first (README, "Models")
+MODEL_ICONS = {m["icon"]: {"art": ICONS[m["icon"]]["art"]} for m in MODELS if m["icon"]}
 
 
 
@@ -427,6 +418,7 @@ def render(src, root, current, sub, text=None, out=None, hosted=False):
                 .replace("/*__RESULTS__*/", (ROOT / "data/results.json").read_text().replace("</", "<\\/")))
     page = re.sub(r"\{\{GET:([\w./-]+)\}\}", lambda m: download(m.group(1)), page)  # one file of the brand kit
     page = re.sub(r"<!--__POST:([\w-]+)__-->", lambda m: post_card(BY_SRC[f"posts/{m.group(1)}.html"]), page)  # one post's card
+    page = page.replace("/*__MODELS__*/[]", json.dumps(MODELS, ensure_ascii=False).replace("</", "<\\/"))
     # any other data file: /*__DATA:name.json__*/ inlines data/name.json
     page = re.sub(r"/\*__DATA:([\w.-]+)__\*/", lambda m: (ROOT / "data" / m.group(1)).read_text().strip().replace("</", "<\\/"), page)
     # the logo; each use gets its own id

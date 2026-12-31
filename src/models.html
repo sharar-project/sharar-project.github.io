@@ -1,6 +1,6 @@
 <title>Models Hibana runs on NVIDIA DGX Spark</title>
 <meta name="description" content="Every open-weight model Hibana runs on the NVIDIA DGX Spark, with its speed, quality score, download size and the command that starts it.">
-<!-- The models come from data/models.json, newest first (README, "Models"). tools/build.py writes them as plain sections, for search
+<!-- The models come from docs/models.json in the hibana repository, newest first (README, "Models"). tools/build.py writes them as plain sections, for search
      and for readers without scripts; the script at the end draws the page over them. -->
 <style>
 /*__SITE_CSS__*/
@@ -113,11 +113,11 @@ body { background: var(--texture), var(--bg); }
 <script>
 /*__FIT_ICON__*/
 (() => {
-  const ALL = /*__DATA:models.json__*/;  // newest first
+  const ALL = /*__MODELS__*/[];  // newest first
   const P = new URLSearchParams(location.search);
   const st = { pick: "", open: "", maker: [], img: "", sp: "", dl: "", q: "", menu: "", mq: "", sort: "new", up: false, view: P.get("view") || "" };
   const view = document.getElementById("view"), all = () => [...ALL], get = id => ALL.find(x => x.id === id) || ALL[0];
-  const gb = x => x.gb.model + x.gb.w3;  // the model and its 3-bit copy, as the fast profile downloads them
+  const gb = x => x.download_gb.model + x.download_gb.w3;  // the model and its 3-bit copy, as the fast profile downloads them
   // every filter and sort choice, by group; a group grows by adding a row here
   const G = {
     maker: { t: "Maker", o: () => [...new Set(ALL.map(x => x.maker))].map(k => [k, k]), ok: (x, v) => x.maker === v },
