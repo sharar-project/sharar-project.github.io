@@ -4,6 +4,7 @@
   <a class="side-link" href="{{ROOT}}projects/hibana/">How it works</a>
   <a class="side-link" href="{{ROOT}}models/">Models</a>
   <a class="side-link" href="{{ROOT}}#start">Get started</a>
+  <a class="side-link" href="{{ROOT}}docs/">Docs</a>
   <a class="side-link" href="{{ROOT}}blog/hibana/">Paper</a>
   <p class="side-h">Blog</p>
   <a class="side-link" href="{{ROOT}}blog/">All posts</a>
@@ -15,10 +16,35 @@
 <script>
 (() => {
   const body = document.body, btn = document.getElementById("side-btn"), scrim = document.getElementById("side-scrim");
-  const set = open => { body.classList.toggle("side-open", open); scrim.hidden = !open; if (btn) btn.setAttribute("aria-expanded", String(open)); };
+  /* no motion while the page loads, on a jump to a section, on "Open all" or from the keyboard (theme.css, "motion") */
+  const root = document.documentElement, still = () => { root.classList.add("still"); clearTimeout(still.t); still.t = setTimeout(() => root.classList.remove("still"), 120); };
+  root.classList.add("still"); addEventListener("load", still); addEventListener("hashchange", still, true);
+  addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " " || e.key === "Escape") still(); }, true);
+  addEventListener("click", e => { if (e.target.closest('a[href*="#"], .rows .all')) still(); }, true);
+  /* while the menu is open the page behind it is out of reach, and closing it goes back to the button (not after a link: that goes to its page) */
+  const side = document.getElementById("side");
+  const set = (open, back = true) => {
+    if (open === body.classList.contains("side-open")) return;
+    body.classList.toggle("side-open", open); scrim.hidden = !open; if (btn) btn.setAttribute("aria-expanded", String(open));
+    for (const el of body.children) if (el !== side && el !== scrim && !/^(SCRIPT|STYLE)$/.test(el.tagName)) el.inert = open;
+    if (open) side.querySelector("a").focus({ preventScroll: true }); else if (back && btn) btn.focus({ preventScroll: true });
+  };
+  matchMedia("(min-width: 1181px)").addEventListener("change", e => { if (e.matches) set(false, false); });
   if (btn) btn.addEventListener("click", () => set(!body.classList.contains("side-open")));
   scrim.addEventListener("click", () => set(false));
   document.addEventListener("keydown", e => { if (e.key === "Escape") set(false); });
-  document.querySelectorAll("#side a").forEach(a => a.addEventListener("click", () => set(false)));
+  document.querySelectorAll("#side a").forEach(a => a.addEventListener("click", () => set(false, false)));
+  /* a box that scrolls sideways can be reached and scrolled from the keyboard, while there is something to scroll */
+  addEventListener("DOMContentLoaded", () => {
+  const boxes = [...document.querySelectorAll(".math, .tablewrap, pre.code")], reach = () => boxes.forEach(b => {
+    const on = b.scrollWidth > b.clientWidth + 1;
+    if (on === b.hasAttribute("tabindex")) return;
+    if (!on) return b.removeAttribute("tabindex");
+    b.tabIndex = 0;
+    if (!b.hasAttribute("role")) b.setAttribute("role", "group");
+    if (!b.hasAttribute("aria-label")) b.setAttribute("aria-label", b.matches("pre") ? "Code" : b.matches(".math") ? "Formula" : "Table");
+  });
+  if (boxes.length) { const size = new ResizeObserver(reach); boxes.forEach(b => { size.observe(b); [...b.children].forEach(c => size.observe(c)); }); addEventListener("load", reach); }
+  });
 })();
 </script>

@@ -5,7 +5,7 @@
   --sunk: #eae3e4;
   --ink: #000000;
   --ink-2: #5d5658;
-  --ink-3: #7a7073;
+  --ink-3: #736a6c;
   --rule: #d4c7c9;
   --accent: #b0102a;      /* Hibana red, the paper figures' color */
   --accent-soft: #f8d4d2;
@@ -54,7 +54,7 @@ p { margin: 0; }
 .post-card .thumb { background: var(--bg); border-radius: 12px; overflow: hidden; }
 .post-card .thumb svg { display: block; width: 100%; height: auto; }
 .post-card .kicker { font-size: 0.8125rem; font-weight: 600; color: var(--accent); }
-.post-card h3 { font-size: clamp(1.3rem, 2.4vw, 1.6rem); margin-top: 6px; }
+.post-card :is(h2, h3) { font-size: clamp(1.3rem, 2.4vw, 1.6rem); margin-top: 6px; }
 .post-card .meta { font-size: 0.875rem; color: var(--ink-3); margin-top: 8px; }
 .post-card .dek { color: var(--ink-2); margin-top: 12px; }
 .post-card .more { display: inline-block; margin-top: 14px; font-weight: 500; color: var(--accent); }

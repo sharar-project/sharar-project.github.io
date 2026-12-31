@@ -12,7 +12,7 @@
   --surface: #f5f1f1;     /* figure panels */
   --ink: #000000;
   --ink-2: #5d5658;
-  --ink-3: #7a7073;
+  --ink-3: #736a6c;
   --rule: #d4c7c9;
   --accent: #b0102a;      /* Hibana red */
   --f-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif;
@@ -148,7 +148,7 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .vf-cell.t.void .tkn { opacity: 0.35; }
 .vf-cell .mark { height: 16px; font: 700 0.8125rem/16px var(--f-body); font-style: normal; opacity: 0; transition: opacity .2s; }
 .vf-cell.marked .mark { opacity: 1; }
-.vf-cell.ok .mark, .vf-ok { color: #2a7f7b; }
+.vf-cell.ok .mark, .vf-ok { color: #277773; }
 .vf-cell.no .mark, .vf-no { color: var(--accent); }
 .vf-pass { height: 4px; max-width: 320px; margin-bottom: 6px; border-radius: 2px; background: var(--surface); overflow: hidden; }
 .vf-pass u { display: block; width: 0; height: 100%; background: #7c88a6; }
@@ -165,10 +165,10 @@ footer b { color: var(--ink); font-family: var(--f-display); }
 .tk-layers i.score u { background: #2a7f7b; }
 .tk-layers i.rest { background: #f0f1f5; }
 .tk-layers i.rest u { background: #c3c9d8; }
-.tk-name { position: absolute; top: 0; height: 26px; overflow: hidden; white-space: nowrap; text-align: center; font: 500 0.75rem/26px var(--f-body); color: var(--ink-2); pointer-events: none; }
-.tk-name.w { color: #ffffff; clip-path: inset(0 100% 0 0); }
+.tk-name { position: absolute; top: 0; height: 26px; overflow: hidden; white-space: nowrap; text-align: center; font: 500 0.75rem/26px var(--f-body); color: var(--ink); pointer-events: none; }
+.tk-name.w { color: #000000; clip-path: inset(0 100% 0 0); }
 .tk-chip { position: absolute; top: 0; height: 26px; box-sizing: border-box; border-left: 2px solid var(--bg); border-radius: 5px; overflow: hidden; white-space: nowrap; text-align: center; font: 500 0.75rem/26px var(--f-body); color: #ffffff; clip-path: inset(0 100% 0 0); }
-.tk-chip.scan { background: #3f9e9a; }
+.tk-chip.scan { background: #3f9e9a; color: #000000; }
 .tk-chip.fetch { background: #f2a23a; color: var(--ink); }
 .tk-chip.draft { background: #2c4a8c; }
 .tk-chip.sub { top: 29px; height: 21px; line-height: 21px; }
@@ -272,7 +272,7 @@ table.acc th[colspan] { text-align: center; }
   </div>
 </nav>
 <!--__SIDEBAR__-->
-<div class="wrap" id="top">
+<main class="wrap" id="top">
   <header class="hero">
     <h1>HiDraft: Long Context Speculative Decoding with Hierarchical Drafter KV</h1>
     <p class="postdate">Blog · November 30, 2026 · updated December 9, 2026</p>
@@ -309,7 +309,7 @@ table.acc th[colspan] { text-align: center; }
         <div class="seg" role="group" aria-label="What the drafter reads"><span>The drafter reads</span><span class="seg-opts"><button type="button" data-read="win" aria-pressed="true">its 2K window</button><button type="button" data-read="hd" aria-pressed="false">the pages the target selects</button></span></div>
         <button class="chip" type="button" id="vf-play">Pause</button>
       </div>
-      <p class="demo-cap" id="vf-cap" aria-live="polite">The drafter proposes the next 7 tokens at once.</p>
+      <p class="demo-cap" id="vf-cap" aria-live="off">The drafter proposes the next 7 tokens at once.</p>
       <div class="stage" id="vf-stage">
         <div class="st-row"><p class="st-lab"><b>Far page</b>180K tokens back</p><div class="vf-line"><span class="tkn far unread" id="vf-far">… the special magic number for atlas is 7419 …</span><span class="vf-note" id="vf-farnote">outside the window, not read</span></div></div>
         <div class="st-row"><p class="st-lab"><b>Text so far</b>the newest tokens</p><div class="vf-line"><span class="tkn">…</span><span class="tkn">number</span><span class="tkn">for</span><span class="tkn">atlas</span><span class="tkn">is</span></div></div>
@@ -335,7 +335,7 @@ table.acc th[colspan] { text-align: center; }
     <p>A drafter does not need to read more context, only the right part of it, and the target already identifies this part, because it attends over the whole context in every verification pass. HiDraft keeps the drafter's 2,048-token budget and changes what fills it (Figure 3).</p>
     <div class="card demo" id="demo-select">
       <div class="demo-top">
-        <p class="demo-cap" id="sl-cap" aria-live="polite">The target verifies the last draft and attends over the whole context.</p>
+        <p class="demo-cap" id="sl-cap" aria-live="off">The target verifies the last draft and attends over the whole context.</p>
         <button class="chip" type="button" id="sl-play">Pause</button>
       </div>
       <div class="stage" id="sl-stage">
@@ -368,7 +368,7 @@ table.acc th[colspan] { text-align: center; }
     <p>HiDraft resolves this by keeping the drafter KV in two tiers (Figure 5). Every page of drafter KV is written to a page store in host DRAM as it is produced, and a small paged pool on the GPU holds only the local window and the selected pages. The drafter reads the pool through a page table, so a new selection changes table entries and moves no KV inside the pool. The drafter's GPU memory therefore no longer grows with the context.</p>
     <div class="card demo" id="demo-step">
       <div class="demo-top">
-        <p class="demo-cap" id="st-cap" aria-live="polite">The target verifies the last draft, layer by layer.</p>
+        <p class="demo-cap" id="st-cap" aria-live="off">The target verifies the last draft, layer by layer.</p>
         <button class="chip" type="button" id="st-play">Pause</button>
       </div>
       <div class="stage" id="st-stage">
@@ -491,7 +491,7 @@ table.acc th[colspan] { text-align: center; }
   <footer>
     <span><b>{{SITE}}</b> · Abdelfattah Lab, Cornell University</span>
   </footer>
-</div>
+</main>
 
 <script>
 /* BibTeX copy button, as on the repair post */
@@ -524,6 +524,8 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   const drafted = cells("#vf-draft", "d"), checked = cells("#vf-target", "t");
   let mode = "win", auto = true, t = 0, fired = 0, events, end, playing = !still, visible = false, prev = 0;
   const say = text => { cap.textContent = text; };
+  const aloud = () => cap.setAttribute("aria-live", playing ? "off" : "polite");  /* read out only when it does not change by itself */
+  aloud();
   const start = () => {
     const d = DRAFT[mode];
     let kept = 0;
@@ -577,7 +579,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
     requestAnimationFrame(frame);
   };
   root.querySelectorAll("[data-read]").forEach(b => b.addEventListener("click", () => { auto = false; mode = b.dataset.read; start(); if (still) finish(); }));
-  btn.addEventListener("click", () => { playing = !playing; btn.textContent = playing ? "Pause" : "Play"; });
+  btn.addEventListener("click", () => { playing = !playing; btn.textContent = playing ? "Pause" : "Play"; aloud(); });
   start();
   if (still) { btn.hidden = true; return finish(); }
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0.3 }).observe(q("#vf-stage"));
@@ -617,6 +619,8 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   };
   let cur = draw(), t = 0, fired = 0, run = 0, playing = !still, visible = false, prev = 0;
   const say = html => { cap.innerHTML = html; };
+  const aloud = () => cap.setAttribute("aria-live", playing ? "off" : "polite");  /* read out only when it does not change by itself */
+  aloud();
   const EVENTS = [
     [0, () => {
       say("The target verifies the last draft and attends over the whole context.");
@@ -661,7 +665,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   btn.textContent = still ? "Next step" : "Pause";
   btn.addEventListener("click", () => {
     if (still) { start(true); return finish(); }
-    playing = !playing; btn.textContent = playing ? "Pause" : "Play";
+    playing = !playing; btn.textContent = playing ? "Pause" : "Play"; aloud();
   });
   start(false);
   if (still) return finish();
@@ -728,6 +732,8 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
 
   let cur = draw(), pool = Array(PICK).fill(null), t = 0, fired = 0, run = 0, playing = !still, visible = false, prev = 0;
   const say = html => { cap.innerHTML = html; };
+  const aloud = () => cap.setAttribute("aria-live", playing ? "off" : "polite");  /* read out only when it does not change by itself */
+  aloud();
   const EVENTS = [
     [0, () => {
       say("The same step, scheduled three ways. The target verifies the last draft, layer by layer.");
@@ -789,7 +795,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
   btn.textContent = still ? "Next step" : "Pause";
   btn.addEventListener("click", () => {
     if (still) { start(true); return finish(); }
-    playing = !playing; btn.textContent = playing ? "Pause" : "Play";
+    playing = !playing; btn.textContent = playing ? "Pause" : "Play"; aloud();
   });
   start(false);
   if (still) return finish();
@@ -917,7 +923,7 @@ document.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click"
       const svg = el(host, "svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": spec.label });
       host.appendChild(tip);
       const id = "ah-" + host.dataset.p;
-      el(el(el(svg, "defs", {}), "marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }), "path", { d: "M0,1 L10,5 L0,9 z", fill: "#7a7073" });
+      el(el(el(svg, "defs", {}), "marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }), "path", { d: "M0,1 L10,5 L0,9 z", fill: "#736a6c" });
       spec.y.ticks.forEach(v => {
         if (v > spec.y.min) el(svg, "line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) });
         el(svg, "text", { class: "tick", x: m.l - (small ? 5 : 8), y: y(v) + 4, "text-anchor": "end" }, spec.y.text(v));

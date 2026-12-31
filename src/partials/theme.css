@@ -5,7 +5,7 @@
    ISC License: https://lucide.dev/license */
 @font-face { font-family: "Hibana Sans"; src: url({{FONT:HibanaSans-Regular.woff2}}) format("woff2"); font-weight: 400; size-adjust: 100.8%; ascent-override: 79.37%; descent-override: 19.84%; line-gap-override: 0%; font-display: swap; }
 @font-face { font-family: "Hibana Sans"; src: url({{FONT:HibanaSans-Medium.woff2}}) format("woff2"); font-weight: 500; size-adjust: 100.8%; ascent-override: 79.37%; descent-override: 19.84%; line-gap-override: 0%; font-display: swap; }
-@font-face { font-family: "Geist Mono"; src: url({{FONT:GeistMono-Variable.woff2}}) format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url({{FONT:GeistMono-Variable.woff2}}) format("woff2"); font-weight: 400; font-display: optional; }  /* optional: never swapped in under the reader */
 :root {
   --f-display: "Hibana Sans", Arial, sans-serif;
   --f-body: "Hibana Sans", Arial, sans-serif;
@@ -14,7 +14,7 @@
   --lift: #343233;      /* the stacked edge under a lifted button */
   --on-ink-2: #d4c7c9;  /* quiet text on an --ink background */
   --radius: 0px;
-  --ease: cubic-bezier(.75, 0, .1, .99);
+  --ease: cubic-bezier(.75, 0, .1, .99); --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='10' fill='%23b5aeaf'%3E%3Cpath d='M0 0h1v1H0zM2.5 5h1v1h-1z'/%3E%3C/svg%3E");
   font-synthesis: none;   /* nothing on the site is heavier than 500: no fake bold */
 }
@@ -22,6 +22,10 @@ body { font-size: 1rem; line-height: 1.5; letter-spacing: 0; }
 h1, h2, h3, .thesis, .subtitle { font-weight: 400; letter-spacing: -0.02em; }
 b, strong { font-weight: 500; }
 :focus-visible { border-radius: 0; }
+:is(footer.site, .show) :focus-visible { outline-color: #ffffff; }  /* red on red or on black cannot be seen */
+main:focus-visible { outline: 0; }  /* the skip link's target */
+.skip { position: fixed; z-index: 50; top: 12px; left: 12px; padding: 12px 16px; background: var(--ink); color: var(--bg); text-decoration: none; } .skip:not(:focus) { transform: translateY(-200%); }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }  /* for screen readers only */
 *, *::before, *::after { border-radius: 0 !important; }
 :is(.card, .thumb) svg rect { rx: 0; ry: 0; }
 svg text { font-family: var(--f-body); }
@@ -33,6 +37,7 @@ svg text { font-family: var(--f-body); }
 .crumbs a:not(.wordmark), .nav-links { font-size: 0.9375rem; }
 .crumbs { margin-right: auto; }
 .nav-links { gap: 28px; }
+.nav-end:not(:has(.search-btn span)) { visibility: hidden; }  /* on a slow connection, show the menu once all of it is here: it is set from the right */
 .nav-links a { color: var(--ink); }
 .nav-links a[aria-current="page"] { color: var(--accent); }
 .search-btn { height: 36px; padding: 0 14px 0 12px; color: var(--ink); }
@@ -73,11 +78,33 @@ pre.code { padding: 20px; font-size: 0.875rem; }
 .post-card .thumb { background: var(--surface); display: grid; place-items: center; padding: 16px; transition: background .4s var(--ease); }
 .post-card:hover .thumb { background: var(--sunk); }
 .post-card > div:last-child { display: flex; flex-direction: column; align-items: flex-start; }
-.post-card h3 { font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.15; margin-top: 14px; max-width: 26ch; }
+.post-card :is(h2, h3) { font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.15; margin-top: 14px; max-width: 26ch; }
 .post-card .dek { max-width: 62ch; }
 .post-card .more .tri { margin-left: 8px; }
 .post-card .more { margin-top: auto; padding-top: 20px; color: var(--ink); font-weight: 400; }
 .post-card:hover .more { color: var(--accent); }
+
+/* the blog: the newest post is large, the topics above filter the list */
+.post-card .kicker + .kicker { margin-left: 6px; }
+.topics { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+.topics button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--rule); background: none; color: var(--ink); font: 400 0.9375rem/1.2 var(--f-body); cursor: pointer; }
+.topics button:hover { background: var(--surface); }
+.topics button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.topics small { font-size: 0.8125rem; opacity: .7; }
+.post-card[hidden] { display: none; }
+.post-card .latest { display: none; }
+.post-card.lead .latest { display: inline-block; background: var(--accent); color: var(--accent-ink, #ffffff); }
+.post-card.lead :is(h2, h3) { font-size: clamp(1.75rem, 3.4vw, 2.75rem); letter-spacing: -0.03em; line-height: 1.08; margin-top: 18px; }
+.post-card.lead .dek { font-size: 1.0625rem; }
+@media (min-width: 761px) { .post-card.lead { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } }
+
+/* previous and next, at the end of a post or a docs page */
+.pager { display: flex; justify-content: space-between; gap: 12px; margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--rule); }
+.pager a { min-width: 160px; padding: 14px 18px; border: 1px solid var(--rule); color: var(--ink); text-decoration: none; line-height: 1.5; } .pager a:hover { background: var(--surface); } .pager .next { margin-left: auto; text-align: right; }
+.pager span { display: block; color: var(--ink-2); font-size: .8125rem; }
+@media (max-width: 760px) { .pager a { min-width: 0; flex: 1; } }
+#top.wrap > .pager { margin-top: 88px; } #top.wrap > .pager a { max-width: 48%; } #top.wrap > .pager + footer { margin-top: 48px; }
+@media (max-width: 760px) { #top.wrap > .pager { flex-direction: column; } #top.wrap > .pager a { max-width: none; margin: 0; text-align: left; } }
 
 /* posts: the paper layout stays, set left like the library's articles */
 .toc-h { font: 400 0.75rem/1.2 var(--f-mono); letter-spacing: 0; }
@@ -99,6 +126,7 @@ footer.site .logo { color: #ffffff; }
 footer.site .logo g path { fill: #f45058; }
 footer.site .dir h4 { margin: 0 0 12px; padding: 5px 8px; background: #ffffff; color: #000000; font: 400 0.75rem/1.2 var(--f-mono); text-transform: uppercase; }
 footer.site .dir a { display: block; width: fit-content; padding: 5px 8px; color: #ffffff; text-decoration: none; }
+footer.site .dir p a { display: inline; white-space: nowrap; padding: 0; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 footer.site .dir a:hover { color: #f45058; }
 
 @media (min-width: 1181px) {
@@ -118,6 +146,8 @@ footer.site .dir a:hover { color: #f45058; }
   footer.site .dir { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 36px 18px 56px; }
 }
 
+@media (max-width: 359px) { .crumbs > :not(.wordmark) { display: none; } }  /* no room beside the search button; the menu has Back to Blog */
+
 /* content column: 1368px at most, with the dotted page showing on both sides of it on wide screens */
 .sheet { margin-inline: max(12px, (100% - 1416px) / 2) !important; }
 body:has(.sheet) footer.site .dir { max-width: 1440px; margin-inline: auto; box-sizing: border-box; }
@@ -126,6 +156,11 @@ body:has(.sheet) .nav-inner { max-width: 1368px; margin-inline: auto; }
 
 /* light and dark button, between the site links and search: it shows the mode a click switches to */
 .theme-btn { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.gh-btn { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 36px; margin-left: 10px; color: var(--ink); font: 400 0.9375rem/1 var(--f-body); text-decoration: none; }
+.gh-btn:hover { color: var(--accent); }
+.gh-btn svg { width: 17px; height: 17px; } .gh-btn .star { width: 14px; height: 14px; margin-right: -3px; } .gh-btn span { position: relative; top: 1px; }
+@media (max-width: 900px) { .nav-end { gap: 10px; } .nav-links { gap: 15px; } .search-btn { width: 36px; padding: 0; justify-content: center; } .search-btn span { display: none; } .gh-btn { margin-left: 5px; gap: 6px; } }
+@media (max-width: 760px) { .gh-btn { display: none; } }  /* the side menu has the link there */
 .theme-btn:hover { background: var(--surface); }
 .theme-btn svg { grid-area: 1 / 1; width: 18px; height: 18px; }
 :root:not([data-theme="dark"]) .theme-btn .sun, :root[data-theme="dark"] .theme-btn .moon { display: none; }
@@ -136,12 +171,12 @@ body:has(.sheet) .nav-inner { max-width: 1368px; margin-inline: auto; }
   color-scheme: dark;
   --bg: #121011; --surface: #1e1a1b; --sunk: #2f2a2b; --rule: #433d3e;
   --ink: #f5f1f2; --ink-2: #b3aaac; --ink-3: #9c9395;
-  --accent: #f45058; --accent-ink: #000000; --accent-soft: #471720;
+  --accent: #f45058; --accent-ink: #000000; --accent-soft: #3f141c;
   --lift: #9c9395; --on-ink-2: #5d5658;
   --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='5' height='10' fill='%23393334'%3E%3Cpath d='M0 0h1v1H0zM2.5 5h1v1h-1z'/%3E%3C/svg%3E");
   /* figure colors that would sink into the dark page */
   --e-vllm: #f5f1f2; --e-flare: #8fa3bb; --e-llama: #665f61; --good: #5cb585; --warn: #e0a03c;
-  --fix: #f45058; --fix-soft: #471720; --deep: #8fa3bb; --damage: #e8914a; --muted: #7d7577;
+  --fix: #f45058; --fix-soft: #3f141c; --deep: #8fa3bb; --damage: #e8914a; --muted: #7d7577;
 }
 [data-theme="dark"] .logo g path { fill: #f45058; }
 [data-theme="dark"] footer.site { border-top: 1px solid var(--rule); }
@@ -149,7 +184,7 @@ body:has(.sheet) .nav-inner { max-width: 1368px; margin-inline: auto; }
 [data-theme="dark"] .thumb rect[fill="#ffffff"] { fill: var(--bg); }
 [data-theme="dark"] .thumb [fill="#000000"] { fill: var(--ink); }
 [data-theme="dark"] .thumb [fill="#5d5658"] { fill: var(--ink-2); }
-[data-theme="dark"] .thumb [fill="#7a7073"] { fill: var(--ink-3); }
+[data-theme="dark"] .thumb [fill="#736a6c"] { fill: var(--ink-3); }
 [data-theme="dark"] .thumb :is([fill="#e4e4e4"], [fill="#d4c7c9"]) { fill: var(--rule); }
 [data-theme="dark"] .thumb [fill="#f5f1f1"] { fill: var(--surface); }
 [data-theme="dark"] .thumb [fill="#f8d4d2"] { fill: var(--accent-soft); }
@@ -178,3 +213,34 @@ body:has(.sheet) .nav-inner { max-width: 1368px; margin-inline: auto; }
 [data-theme="dark"] :is(.vf-cell.ok .mark, .vf-ok) { color: #4fb8b2; }
 [data-theme="dark"] .plot .grid { stroke: var(--sunk); }
 [data-theme="dark"] .seg-opts { background: var(--sunk); }
+
+/* motion: pressing answers, things that open show where they came from. Search, page changes and lists stay instant, and so
+   does anything done from the keyboard (.still, set in sidebar.html). The Models page adds its own in models.html. */
+:root { interpolate-size: allow-keywords; }
+.btn:active { transform: scale(0.97); box-shadow: none; transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out); }  /* the raised button goes back down */
+:is(.search-btn, .theme-btn, .side-btn, .topics button, .trig, .sw button, .cmd button, .copy, .copy-page, .more-opts button, .use button, .cards button) { transition: transform 160ms var(--ease-out); }
+:is(.search-btn, .theme-btn, .side-btn, .topics button, .trig, .sw button, .cmd button, .copy, .copy-page, .more-opts button, .use button):active { transform: scale(0.97); }
+.cards button:active { transform: scale(0.98); }
+.cmd :is(.copy, .check) { transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 150ms; }  /* copied: the check takes the icon's place */
+.cmd button:not(.done) .check, .cmd .done .copy { opacity: 0; transform: scale(0.9); }
+.side-scrim { transition: opacity 250ms var(--ease-out), visibility 250ms; }  /* the page dims as the phone menu slides */
+.side-scrim[hidden] { display: block !important; opacity: 0; visibility: hidden; pointer-events: none; }
+details:not(#docs-menu)::details-content { block-size: 0; opacity: 0; overflow: clip; transition: block-size 220ms var(--ease-out), opacity 220ms var(--ease-out), content-visibility 220ms allow-discrete; }
+details:not(#docs-menu)[open]::details-content { block-size: auto; opacity: 1; }
+.still *, .still ::details-content { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .btn:active, button:active { transform: none !important; }
+  details::details-content { transition: none !important; }
+}
+
+/* copying (partials/copy.html): the whole page, and a paperclip on each section heading. A mouse finds the paperclip by
+   pointing at the heading; a touch screen always shows it */
+.copy-page { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1px solid var(--rule); background: none; color: var(--ink); font: .8125rem/1 var(--f-body); cursor: pointer; } .copy-page:hover { background: var(--surface); }
+[data-md] svg, .clip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn[data-md] { background: var(--bg); border: 1px solid var(--rule); color: var(--ink); cursor: pointer; } .btn[data-md] span, .copy-page span { min-width: 4.6em; text-align: left; }
+#copy-status { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.keep { white-space: nowrap; }
+.clip { display: inline-grid; place-items: center; width: 32px; height: 32px; margin: -8px 0 -8px 6px; padding: 0; border: 0; background: none; color: var(--ink-3); vertical-align: middle; cursor: pointer; transition: opacity 120ms var(--ease-out); }
+.clip:hover { color: var(--ink); background: var(--sunk); } .clip.done { color: var(--accent); } .clip.failed { color: var(--ink-3); text-decoration: line-through; }
+section:has(> .fold) { position: relative; } section > .clip { position: absolute; z-index: 1; top: 15px; right: 30px; margin: 0; }
+@media (hover: hover) and (pointer: fine) { .clip { opacity: 0; } :is(h2, h3):hover .clip, .clip:is(:hover, :focus-visible, .done, .failed), section:has(> .fold > summary:hover) > .clip { opacity: 1; } }

@@ -34,10 +34,33 @@ body { background: var(--texture), var(--bg); }
     <h1>Blog</h1>
     <p class="lede">Papers, engine internals, and benchmarks on model- and hardware-specific inference.</p>
   </header>
+  <!--__TOPICS__-->
   <div class="list">
     <!--__POSTS__-->
   </div>
   <p class="list-note">More posts coming soon.</p>
 </main>
+
+<script>
+(() => {  /* topics: ?topic=... in the address, so a filtered list can be shared */
+  const box = document.querySelector(".topics"), cards = [...document.querySelectorAll(".list .post-card")];
+  if (!box) return;
+  const buttons = [...box.querySelectorAll("button")];
+  const show = topic => {
+    if (!buttons.some(b => b.dataset.topic === topic)) topic = "";
+    buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.topic === topic)));
+    cards.forEach((c, i) => { c.hidden = !!topic && !c.dataset.topics.split("|").includes(topic); c.classList.toggle("lead", !i && !topic); });
+    return topic;
+  };
+  const read = () => show(new URLSearchParams(location.search).get("topic") || "");
+  read(); addEventListener("popstate", read);
+  box.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    const topic = show(b.dataset.topic), u = new URL(location.href);
+    topic ? u.searchParams.set("topic", topic) : u.searchParams.delete("topic");
+    try { history.replaceState(null, "", u); } catch {}
+  });
+})();
+</script>
 
 <!--__FOOTER__-->

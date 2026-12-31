@@ -1,6 +1,6 @@
 <svg viewBox="0 0 480 270">
   <rect width="480" height="270" fill="#ffffff"/>
-  <text x="28" y="48" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif" font-size="13" font-weight="600" fill="#000000">decode tokens/s<tspan font-weight="400" fill="#7a7073"> · Qwen3.8-Flash-Next, one request</tspan></text>
+  <text x="28" y="48" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif" font-size="13" font-weight="600" fill="#000000">decode tokens/s<tspan font-weight="400" fill="#736a6c"> · Qwen3.8-Flash-Next, one request</tspan></text>
   <g stroke="#eae3e4"><line x1="28" x2="452" y1="232" y2="232"/><line x1="28" x2="452" y1="182" y2="182"/><line x1="28" x2="452" y1="132" y2="132"/></g>
   <path d="M28,232 L28,207 L81,207 L81,183 L134,183 L134,161 L187,161 L187,159 L240,159 L240,158 L293,158 L293,134 L346,134 L346,129 L399,129 L399,124 L452,124 L452,232 Z" fill="#b0102a" fill-opacity="0.08"/>
   <path d="M28,207 L81,207 L81,183 L134,183 L134,161 L187,161 L187,159 L240,159 L240,158 L293,158 L293,134 L346,134 L346,129 L399,129 L399,124 L452,124" fill="none" stroke="#b0102a" stroke-width="3" stroke-linejoin="round"/>

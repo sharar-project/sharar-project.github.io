@@ -16,7 +16,7 @@
   --sunk: #eae3e4;
   --ink: #000000;
   --ink-2: #5d5658;
-  --ink-3: #7a7073;
+  --ink-3: #736a6c;
   --rule: #d4c7c9;
   --accent: #b0102a;      /* Hibana red, the paper figures' color */
   --accent-soft: #f8d4d2;
@@ -233,7 +233,7 @@ footer b { color: var(--ink); font-family: var(--f-display); }
   </div>
 </nav>
 <!--__SIDEBAR__-->
-<div class="wrap" id="top">
+<main class="wrap" id="top">
   <header class="hero">
     <h1><span class="brand">Hibana</span>: Fast Agentic Inference on Unified-Memory Devices</h1>
     <p class="postdate">Paper · November 4, 2026</p>
@@ -262,9 +262,9 @@ footer b { color: var(--ink); font-family: var(--f-display); }
     </div>
     <div class="climb">
       <svg id="climb-svg" viewBox="0 0 620 330" role="img" aria-label="Decode throughput rising from 27.9 to 119.6 tokens per second as each technique is added"></svg>
-      <div class="step-note" aria-live="polite">
+      <div class="step-note" aria-live="off">
         <span class="idx" id="note-idx">STEP 1 / 8</span>
-        <h3 id="note-title">No speculation</h3>
+        <h3 id="note-title" role="presentation">No speculation</h3>
         <div class="val" id="note-val">27.9<small>tok/s</small></div>
         <div class="tags" id="note-tags"></div>
         <p id="note-body"></p>
@@ -324,7 +324,7 @@ footer b { color: var(--ink); font-family: var(--f-display); }
       </div>
       <div class="two" style="gap:22px">
         <div class="chart"><svg id="dh-svg" viewBox="0 0 470 300" role="img" aria-label="Token scores from the 2-bit head, the shortlist, and the FP8 rescoring"></svg></div>
-        <div class="step-note" aria-live="polite">
+        <div class="step-note" aria-live="off">
           <span class="idx" id="dh-idx">STEP 1 / 4</span>
           <h3 id="dh-title"></h3>
           <p id="dh-body"></p>
@@ -499,7 +499,7 @@ uv run hibana launch claude      <span class="c"># point a coding agent at it</s
     <span><b>Hibana</b> · Abdelfattah Lab, Cornell University</span>
     <span>Numbers from the preprint, November 2026. Measured on one NVIDIA DGX Spark (GB10).</span>
   </footer>
-</div>
+</main>
 
 <script id="results-data" type="application/json">/*__RESULTS__*/</script>
 <script>
@@ -585,8 +585,10 @@ function show(k, jump) {
     txt(gain, gx - 8, (ys(STEPS[0][2]) + ys(STEPS[n - 1][2])) / 2 + 10, "4.3×", { "text-anchor": "end", "font-size": 18, "font-weight": 800, fill: "var(--accent)", "font-family": "var(--f-display)" });
   }
 }
-function stop() { playing = false; clearInterval(timer); $("climb-play").textContent = "Play"; }
-function play(from) { playing = true; $("climb-play").textContent = "Pause"; let k = from; show(k); clearInterval(timer); timer = setInterval(() => { if (k >= n - 1) { stop(); return; } show(++k); }, 1700); }
+/* captions that change by themselves are not read out; once paused, or stepped through by hand, they are */
+const aloud = (id, on) => $(id).closest("[aria-live]").setAttribute("aria-live", on ? "polite" : "off");
+function stop() { playing = false; aloud("note-idx", true); clearInterval(timer); $("climb-play").textContent = "Play"; }
+function play(from) { playing = true; aloud("note-idx", false); $("climb-play").textContent = "Pause"; let k = from; show(k); clearInterval(timer); timer = setInterval(() => { if (k >= n - 1) { stop(); return; } show(++k); }, 1700); }
 $("climb-play").onclick = () => playing ? stop() : play(cur >= n - 1 ? 0 : cur + 1);
 $("climb-replay").onclick = () => play(0);
 if (reduce) { show(n - 1, true); stop(); } else play(0);
@@ -677,10 +679,10 @@ function legend(box, items, redraw) {
 /* simple seeded RNG for the illustrations */
 const rng = seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const normal = r => { const u = Math.max(r(), 1e-9), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-function stepper(n, ms, show, playBtn, replayBtn) {
+function stepper(n, ms, show, playBtn, replayBtn, note) {
   let k = 0, t = null, on = false;
-  const stop = () => { on = false; clearInterval(t); playBtn.textContent = "Play"; };
-  const play = from => { on = true; playBtn.textContent = "Pause"; k = from; show(k); clearInterval(t); t = setInterval(() => { if (k >= n - 1) { stop(); return; } show(++k); }, ms); };
+  const stop = () => { on = false; aloud(note, true); clearInterval(t); playBtn.textContent = "Play"; };
+  const play = from => { on = true; aloud(note, false); playBtn.textContent = "Pause"; k = from; show(k); clearInterval(t); t = setInterval(() => { if (k >= n - 1) { stop(); return; } show(++k); }, ms); };
   playBtn.onclick = () => on ? stop() : play(k >= n - 1 ? 0 : k + 1);
   if (replayBtn) replayBtn.onclick = () => play(0);
   return { play, stop, go: i => { stop(); k = i; show(i); } };
@@ -775,14 +777,14 @@ function dhShow(k) {
   dhChips.forEach((c, i) => c.setAttribute("aria-pressed", String(i === k)));
 }
 const dhChips = DH_STEPS.map((st, i) => { const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = st[0]; b.onclick = () => dhRun.go(i); $("dh-chips").appendChild(b); return b; });
-const dhRun = stepper(4, 2200, dhShow, $("dh-play"), $("dh-replay"));
+const dhRun = stepper(4, 2200, dhShow, $("dh-play"), $("dh-replay"), "dh-idx");
 const dhPick = ex => { dhEx = ex; $("dh-easy").setAttribute("aria-pressed", String(ex === "easy")); $("dh-hard").setAttribute("aria-pressed", String(ex === "hard")); dhRun.play(0); };
 $("dh-easy").onclick = () => dhPick("easy"); $("dh-hard").onclick = () => dhPick("hard");
 if (reduce) dhRun.go(3); else dhRun.play(0);
 
 /* ---------------- SSD session cache ---------------- */
 const AG = "ABCDEFGH".split(""), SLOTS = 4;
-const AG_COL = ["#b0102a", "#c0504d", "#5a6a7e", "#7d6b91", "#3f7f74", "#b07a2a", "#4b5d9e", "#8a4f6d"];
+const AG_COL = ["#b0102a", "#c0504d", "#5a6a7e", "#7d6b91", "#3f7f74", "#9a6a22", "#4b5d9e", "#8a4f6d"];
 const stage = $("ss-stage");
 const chipsSS = AG.map((a, i) => { const d = document.createElement("div"); d.className = "ss-chip"; d.textContent = a; d.style.background = AG_COL[i]; stage.appendChild(d); return d; });
 const flash = document.createElement("div"); flash.className = "ss-flash"; stage.appendChild(flash);

@@ -29,3 +29,4 @@
   .search-btn span { display: none; }
   .search { margin-top: calc(12px + env(safe-area-inset-top, 0px)); max-height: calc(100dvh - 24px); }
 }
+@media (max-width: 380px) { .search-bar input { font-size: 1rem; letter-spacing: -0.02em; } }  /* the whole hint fits on small phones */

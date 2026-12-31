@@ -4,7 +4,7 @@
          the other pages carry their own.
   site/  for GitHub Pages: every page is a complete HTML document.
 
-Pages: the umbrella home, the Hibana project overview, the models, the blog index, and the posts. Nothing lists the posts by hand:
+Pages: the umbrella home, the Hibana project overview, the models, the docs (from the Hibana repository, docs.py), the blog index, and the posts. Nothing lists the posts by hand:
 every src/posts/<slug>.html is a post at blog/<slug>/, and its own header (load_posts) fills the blog index, the side
 menu, the feed, the sitemap and the search index (site/search.json, read by src/partials/search.html).
 
@@ -12,15 +12,20 @@ menu, the feed, the sitemap and the search index (site/search.json, read by src/
 """
 import base64
 import difflib
+import functools
 import html
 import io
 import json
+import os
 import re
 import subprocess
 import sys
 import zipfile
 from pathlib import Path
 from urllib.parse import quote
+
+import copying
+import docs
 
 SITE = "Hibana"  # the umbrella site's name; one place to change it
 BASE = "https://sharar-project.github.io/"  # the live site: canonical links, share cards and the sitemap point here
@@ -49,6 +54,7 @@ FAVICON = '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,' + qu
 # light or dark, set before the first paint: the visitor's choice (the button in site-links.html), else the system's
 THEME = ('<script>(() => { let t; try { t = localStorage.getItem("theme"); } catch {} '
          'document.documentElement.dataset.theme = t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); })()</script>\n')
+MONO = "GeistMono-Variable.woff2"
 SIDE_POSTS = 6  # the side menu lists this many of the newest posts; "All posts" has the rest
 FAVICON_FILES = ('<link rel="icon" type="image/png" sizes="32x32" href="{root}favicon-32.png?v=3">\n'
                  '<link rel="icon" href="{root}favicon.ico?v=3" sizes="any">\n'
@@ -87,10 +93,44 @@ def post_toc(page):
     return "".join(out), "\n".join(items)
 
 
+REPO = "sharar-project/hibana"  # the repository whose stars the top bar shows
+
+
+@functools.cache
+def stars():
+    """The repository's star count, asked once per build and written into the pages. None if GitHub does not answer."""
+    kept = ROOT / ".cache/stars"  # tools/serve.py rebuilds with the last count: GitHub answers only 60 times an hour
+    if os.environ.get("HIBANA_SITE_REUSE") and kept.exists():
+        return int(kept.read_text())
+    token = os.environ.get("GH_TOKEN")
+    # curl, because Python from python.org has no certificates on a Mac; the token goes through stdin, not the command line
+    r = subprocess.run(["curl", "-fsS", "--max-time", "5", "-H", "@-", f"https://api.github.com/repos/{REPO}"],
+                       input=f"Authorization: Bearer {token}\n" if token else "", capture_output=True, text=True)
+    try:
+        n = int(json.loads(r.stdout)["stargazers_count"])
+        kept.parent.mkdir(exist_ok=True)
+        kept.write_text(str(n))
+        return n
+    except (ValueError, KeyError):
+        print(f"no star count, the top bar says GitHub instead: {r.stderr.strip()}", file=sys.stderr)
+
+
+def star_button():
+    """The text and label of the GitHub button: a star and the count (1,234 as 1.2k), or just the name."""
+    n = stars()
+    if n is None:
+        return "<span>GitHub</span>", "Hibana on GitHub"
+    short = str(n) if n < 1000 else f"{n // 100 / 10:g}k"
+    star = ('<svg class="star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" '  # Lucide: star
+            'aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg>')
+    return f"{star}<span>{short}</span>", f"Hibana on GitHub, {n:,} star{'' if n == 1 else 's'}"
+
+
 def site_links(current):
     """The top bar's site menu, the same on every page; the page's own sections live in the side menu."""
-    links = PARTS["site-links.html"]
-    for item in ("home", "overview", "models", "blog"):
+    text, label = star_button()
+    links = PARTS["site-links.html"].replace("{{STARS}}", text).replace("{{STARS_LABEL}}", label)
+    for item in ("home", "overview", "models", "docs", "blog"):
         links = links.replace(f" {{{{NAV_{item}}}}}", ' aria-current="page"' if item == (current or "home") else "")
     return links
 
@@ -128,7 +168,7 @@ def load_posts():
     <h1>, <meta name="description">, <p class="authors"> and <p class="postdate"> (the date line; data-published gives
     the day when the line shows only a month). The listings also read these optional tags from its head:
 
-      <meta name="post:topic" content="Quantization">        the card's red label
+      <meta name="post:topic" content="Quantization">        its topics, comma-separated: the card's labels and the blog's filters
       <meta name="post:short" content="...">                 its name in menus and search (default: the title up to ":")
       <meta name="post:summary" content="...">               the card's text (default: the description)
       <meta name="post:byline" content="Emara, Chang">       the card's authors (default: their last names)
@@ -150,25 +190,68 @@ def load_posts():
             "slug": slug, "src": f"posts/{path.name}", "out": f"blog/{slug}/index.html", "url": url_of(f"blog/{slug}/index.html"),
             "title": title, "desc": html.unescape(desc), "authors": authors, "published": date,
             "shown": d and f"{d.group(2)} {int(d.group(3))}, {d.group(4)}" if d and d.group(3) else d and f"{d.group(2)} {d.group(4)}",
-            "topic": tag("topic"), "short": tag("short", title.split(":")[0]), "summary": tag("summary", desc),
+            "topics": [t.strip() for t in html.unescape(tag("topic")).split(",") if t.strip()] or ["Blog"], "short": tag("short", title.split(":")[0]), "summary": tag("summary", desc),
             "byline": tag("byline", ", ".join(last if len(last) <= CARD_KEEPS else last[:2] + ["et al."])),
             "card": card.read_text().strip() if card.exists() else "",
             "moved": [s.strip() for s in tag("moved-from").split(",") if s.strip()]})
     return sorted(posts, key=lambda p: (p["published"] or "", p["slug"]), reverse=True)
 
 
-def post_card(p):
-    """A post's card for the blog index and the pages that feature it."""
-    fill = {"path": f'blog/{p["slug"]}/', "plain": "" if p["card"] else " plain", "topic": html.escape(p["topic"] or "Blog"),
+def slug_of(topic):
+    return re.sub(r"[^a-z0-9]+", "-", topic.lower()).strip("-")
+
+
+def post_card(p, lead=False, tag="h3"):
+    """A post's card for the blog index and the pages that feature it. `lead`: the large one, the blog's newest post. `tag`: its heading's level."""
+    fill = {"tag": tag, "path": f'blog/{p["slug"]}/', "plain": ("" if p["card"] else " plain") + (" lead" if lead else ""),
+            "topics": "|".join(map(slug_of, p["topics"])),
+            "labels": ('<span class="kicker latest">Latest</span>' if lead else "") + "".join(f'<span class="kicker">{html.escape(t)}</span>' for t in p["topics"]),
             "thumb": f'<div class="thumb" aria-hidden="true">\n{p["card"]}\n  </div>' if p["card"] else "",
             "title": html.escape(p["title"], quote=False), "byline": " · ".join(filter(None, [p["shown"], html.escape(p["byline"])])),
             "summary": p["summary"]}
     return re.sub(r"\{\{POST_(\w+)\}\}", lambda m: fill[m.group(1)], PARTS["post-card.html"]).strip()
 
 
+def topic_bar():
+    """The blog's filters: every topic of the posts, the newest first. None while there is only one."""
+    topics = list(dict.fromkeys(t for p in POSTS for t in p["topics"]))
+    button = lambda t, n, on="false": f'<button type="button" data-topic="{slug_of(t) if t else ""}" aria-pressed="{on}">{html.escape(t or "All posts")} <small>{n}</small></button>'
+    return "" if len(topics) < 2 else '<div class="topics" role="group" aria-label="Filter by topic">' + button("", len(POSTS), "true") + "".join(
+        button(t, sum(t in p["topics"] for p in POSTS)) for t in topics) + "</div>"
+
+
+def post_copies(page, src):
+    """A post with its copy buttons: "Copy post" with its links at the top, and a paperclip on each heading of its sections."""
+    text = POST_TEXT[src] = copying.post_markdown(page, BY_SRC[src]["url"], BASE)
+    button = (f'<button class="btn" type="button" data-md="{{{{ROOT}}}}blog/{BY_SRC[src]["slug"]}.md"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/>'  # Lucide: copy
+              '<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span>Copy post</span></button>')
+    head, end, rest = page.partition("</header>")
+    head = re.sub(r'(<div class="links">.*?)(\s*</div>)', lambda m: f"{m[1]}\n      {button}{m[2]}", head, count=1, flags=re.S) if '<div class="links">' in head else f'{head}<div class="links">{button}</div>'
+    # the section's own headings; one with a Copy button beside it (BibTeX) has no need of another
+    rest = re.sub(r'(<section id="([\w-]+)">(?:\s*<p class="eyebrow">[^<]*</p>)?\s*<h2[^>]*>)(.*?)</h2>', lambda m: f"{m[1]}{m[3]}{copying.mark(m[2], m[3])}</h2>", rest, flags=re.S)
+    rest = re.sub(r'<h3 id="([^"]+)">(.*?)</h3>', lambda m: f'<h3 id="{m[1]}">{m[2]}{copying.mark(m[1], m[2])}</h3>' if m[2].strip() else m[0], rest, flags=re.S)
+    return copying.clips(head + end + rest, text, src) + PARTS["copy.html"]
+
+
+def post_pager(p):
+    """The posts before and after this one, for its end."""
+    at = POSTS.index(p)
+    links = "".join(f'<a class="{kind.lower()}" href="{{{{ROOT}}}}blog/{POSTS[k]["slug"]}/"><span>{kind} post</span>{html.escape(POSTS[k]["title"], quote=False)}</a>'
+                    for kind, k in (("Previous", at + 1), ("Next", at - 1)) if 0 <= k < len(POSTS))
+    return f'<nav class="pager" aria-label="More posts">{links}</nav>\n  ' if links else ""
+
+
 POSTS = load_posts()
+POST_TEXT = {}  # each post as Markdown, by source (post_copies)
 BY_SRC = {p["src"]: p for p in POSTS}
 PAGES += [(p["src"], p["out"], "../../", "blog", p["short"]) for p in POSTS]
+DOCS = docs.load()
+DOC_TEXT = {}  # the docs pages' markup: they have no file in src/
+for d in DOCS:
+    src = f'docs/{d["slug"] or "index"}'
+    DOC_TEXT[src] = docs.fill(d, DOCS, (SRC / "docs.html").read_text())
+    CHANGED[src] = d["updated"]
+    PAGES.append((src, f'docs/{d["slug"] + "/" if d["slug"] else ""}index.html', "../" * (d["slug"].count("/") + 2 if d["slug"] else 1), "docs", f'Docs: {d["name"]}'))
 MOVED = {f"blog/{old}/index.html": f'blog/{p["slug"]}/' for p in POSTS for old in p["moved"]}  # old address -> new one; GitHub Pages serves a redirect page
 MOVED["projects/sharar/index.html"] = "projects/hibana/"  # the overview, before the site was renamed
 
@@ -314,13 +397,16 @@ def render(src, root, current, sub, text=None, out=None, hosted=False):
     With `out` (the page's output path) the head gets the search and share tags. `hosted` is the copy for GitHub Pages:
     its images are files in assets/ and its links name folders (blog/hidraft/). The artifact preview has no server to
     resolve a folder and loads nothing from other hosts, so there links name index.html and images are data URIs."""
-    page = (SRC / src).read_text() if text is None else text
+    page = text if text is not None else DOC_TEXT.get(src) or (SRC / src).read_text()
     page = re.sub(r'<meta name="post:[\w-]+" content="[^"]*">\n?', "", page)  # read by load_posts, not part of the page
     nav = PARTS["nav.html"]
     side = PARTS["sidebar.html"].replace("<!--__SIDE_POSTS__-->", "\n".join(
         f'  <a class="side-link" href="{{{{ROOT}}}}blog/{p["slug"]}/">{html.escape(p["short"])}</a>' for p in POSTS[:SIDE_POSTS]))
     if src.startswith("posts/"):  # a post's side menu lists its own chapters; the site menu's drawer script is reused
         page, toc = post_toc(page)
+        if src in BY_SRC:  # before the post's own last lines
+            at = page.rindex("<footer>") if "<footer>" in page else page.index("<script") if "<script" in page else len(page)
+            page = post_copies(page[:at] + post_pager(BY_SRC[src]) + page[at:], src)
         side = PARTS["post-toc.html"].replace("<!--__TOC__-->", toc) + side[side.index("</aside>") + len("</aside>"):]
     else:  # the site menu marks the page being read: the first entry that links to it
         here = 'href="{{ROOT}}%s"' % {s: o for s, o, *_ in PAGES}.get(src, out).removesuffix("index.html")
@@ -332,10 +418,12 @@ def render(src, root, current, sub, text=None, out=None, hosted=False):
                 .replace("<!--__SITE_LINKS__-->", site_links(current))
                 .replace("<!--__SIDEBAR__-->", side)
                 .replace("<!--__FOOTER__-->", PARTS["footer.html"])
+                .replace("<!--__COPY__-->", PARTS["copy.html"])
                 .replace("<!--__MODELS__-->", model_sections(MODELS)).replace("{{MODEL_COUNT}}", str(len(MODELS)))
                 .replace("<!--__LOGO_TILES__-->", logo_tiles()).replace("{{KIT_SIZE}}", f"{len(KIT) / 1000:.0f} KB")
                 .replace("/*__FIT_ICON__*/", PARTS["fit-icon.js"]).replace("/*__ICONS__*/{}", json.dumps(MODEL_ICONS))
-                .replace("<!--__POSTS__-->", "\n".join(map(post_card, POSTS)))  # every post, newest first
+                .replace("<!--__POSTS__-->", "\n".join(post_card(p, i == 0, "h2") for i, p in enumerate(POSTS)))
+                .replace("<!--__TOPICS__-->", topic_bar())  # every post, newest first
                 .replace("/*__RESULTS__*/", (ROOT / "data/results.json").read_text().replace("</", "<\\/")))
     page = re.sub(r"\{\{GET:([\w./-]+)\}\}", lambda m: download(m.group(1)), page)  # one file of the brand kit
     page = re.sub(r"<!--__POST:([\w-]+)__-->", lambda m: post_card(BY_SRC[f"posts/{m.group(1)}.html"]), page)  # one post's card
@@ -349,15 +437,17 @@ def render(src, root, current, sub, text=None, out=None, hosted=False):
         page = page.replace(named.group(0), "") if named else page
         page = page.replace("</title>", "</title>\n" + search_meta(page, out, first and first.group(1), src), 1)
     page = page.replace("</style>", PARTS["theme.css"] + "</style>", 1)  # the Hibana UI look, after the page's own rules
-    page = page.replace("<title>", THEME + "<!--FAVICON-->\n<title>", 1)
+    preload = f'<link rel="preload" as="font" type="font/woff2" href="{root}fonts/{MONO}" crossorigin>\n' if hosted else ""
+    page = page.replace("<title>", preload + THEME + "<!--FAVICON-->\n<title>", 1)
     # a link to a page of the site is written as its folder: href="{{ROOT}}blog/hidraft/#results"
     page = re.sub(r'href="\{\{ROOT\}\}((?:[\w.-]+/)*)(#[^"]*)?"', lambda m: 'href="%s%s"' % (
         (root + m.group(1) or "./") if hosted else f"{root}{m.group(1)}index.html", m.group(2) or ""), page)
     page = re.sub(r"\{\{IMG:([\w.-]+)\}\}", lambda m: f"{root}assets/{m.group(1)}" if hosted else
                   f"data:image/{MIME[Path(m.group(1)).suffix]};base64,"
                   + base64.b64encode((SRC / "assets" / m.group(1)).read_bytes()).decode(), page)
-    # the fonts, as files on the site and inside the page in the artifact preview
-    page = re.sub(r"\{\{FONT:([\w.-]+)\}\}", lambda m: f"{root}fonts/{m.group(1)}" if hosted else
+    # Hibana Sans is inside every page (48 KB), so the text is never drawn in Arial first and then moved when a font file
+    # arrives; Geist Mono, bigger and only for labels and code, is a file on the site, asked for early (MONO)
+    page = re.sub(r"\{\{FONT:([\w.-]+)\}\}", lambda m: f"{root}fonts/{m.group(1)}" if hosted and m.group(1) == MONO else
                   "data:font/woff2;base64," + base64.b64encode((SRC / "fonts" / m.group(1)).read_bytes()).decode(), page)
     return page.replace("{{ROOT}}", root).replace("{{SITE}}", SITE)
 
@@ -366,7 +456,15 @@ def full_page(page):
     """A rendered page as a complete document. Its own head part (icons, <title>, meta, fonts, its first <style>) goes
     in <head>: Safari only finds the tab icon there."""
     cut = page.index("</style>") + len("</style>")
-    return HEAD + page[:cut] + "\n</head>\n<body>\n" + page[cut:] + "\n</body>\n</html>\n"
+    # the first stop for the keyboard: past the menu, to the page's <main> (a post's is #top)
+    main = re.search(r'<main\b[^>]*>', page)
+    skip = ""
+    if main:
+        name = (re.search(r'\bid="([^"]+)"', main[0]) or [0, "main"])[1]
+        tag = main[0][:-1] + ("" if ' id="' in main[0] else ' id="main"') + ' tabindex="-1">'
+        page = page.replace(main[0], tag, 1)
+        skip = f'<a class="skip" href="#{name}">Skip to content</a>\n'
+    return HEAD + page[:cut] + "\n</head>\n<body>\n" + skip + page[cut:] + "\n</body>\n</html>\n"
 
 
 def search_rows(page, out, name):
@@ -381,6 +479,9 @@ def search_rows(page, out, name):
     # not the words of this page: code and styles, figure labels, menus, buttons, the search box, cards that link to other posts
     body = re.sub(r'<(script|style|svg|nav|aside|footer|dialog|button)\b.*?</\1>|<a class="post-card.*?</a>|<h1\b.*?</h1>', " ", body, flags=re.S)
     here = out.removesuffix("index.html")
+    # a docs table shown as rows that open: each row is a result of its own
+    opened = [(m[1], text(m[2]), text(m[3])) for m in re.finditer(r'<details class="row" id="([^"]+)"><summary><span>(.*?)</span>(?:<span class="var".*?</span>)?.*?</summary>(.*?)</details>', body, re.S)]
+    body = re.sub(r'<details class="row".*?</details>', " ", body, flags=re.S)
     marks = list(re.finditer(r'<section\b[^>]*\bid="([\w-]+)"[^>]*>', body))
     lead = text(body[:marks[0].start() if marks else None])
     rows = [{"u": here, "p": name, "h": "", "x": lead if desc in lead else f"{desc} {lead}".strip()}]
@@ -389,6 +490,7 @@ def search_rows(page, out, name):
         h2 = re.search(r"<h2[^>]*>(.*?)</h2>", part, re.S)
         rows.append({"u": f"{here}#{m.group(1)}", "p": name, "h": text(h2.group(1)) if h2 else "",
                      "x": text(part.replace(h2.group(0), "", 1) if h2 else part)})
+    rows += [{"u": f"{here}#{i}", "p": name, "h": h, "x": x} for i, h, x in opened]
     return [r for r in rows if r["x"]]
 
 
@@ -429,6 +531,12 @@ def main():
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(text)
             print(p.relative_to(ROOT), len(text))
+
+    for base in ("dist", "site"):  # each docs page and post as Markdown
+        for p in POSTS:
+            (ROOT / base / "blog" / f'{p["slug"]}.md').write_text(POST_TEXT[p["src"]])
+        for d in DOCS:
+            (ROOT / base / "docs" / f'{d["slug"] or "index"}.md').write_text(d["markdown"])
 
     # the icon catalog, for people adding a model: local preview only, never site/
     (ROOT / "dist/icons").mkdir(parents=True, exist_ok=True)
