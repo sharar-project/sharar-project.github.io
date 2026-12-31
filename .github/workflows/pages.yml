@@ -11,6 +11,8 @@ on:
     workflows: [PR changed]
     types: [completed]
   workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * *"  # daily, so the docs (from the hibana repository) and the star count stay current
 
 permissions:
   contents: read
@@ -39,7 +41,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install -q --require-hashes -r tools/requirements.txt
       - name: Build the pages
+        env:
+          GH_TOKEN: ${{ github.token }}  # reads the star count
         run: python3 tools/build.py
       - name: List open pull requests from this repository
         id: prs

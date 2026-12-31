@@ -223,7 +223,7 @@ mjx-container[contenteditable=false]{cursor:default}
 
 def main():
     src = sys.argv[1] if len(sys.argv) > 1 else "posts/repairing-quantized-llm.html"
-    page = next((p for p in build.PAGES if p[0] == src), None)
+    page = next((p for p in build.PAGES if p[0] == src and src not in build.DOC_TEXT), None)  # docs are edited in the hibana repository
     if not page:
         sys.exit(f"{src} is not a page of the site; pages: " + ", ".join(p[0] for p in build.PAGES))
     path, url = build.SRC / src, "/" + page[1].removesuffix("index.html")

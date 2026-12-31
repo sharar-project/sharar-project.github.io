@@ -1,0 +1,131 @@
+<title>{{DOC_NAME}} · Hibana docs</title>
+<meta name="description" content="{{DOC_DESC}}">
+<!-- The frame of every docs page. The text comes from the Hibana repository at each build: tools/docs.py. -->
+<style>
+/*__SITE_CSS__*/
+html { background: var(--bg); scroll-padding-top: 96px; }
+body { background: var(--texture), var(--bg); }
+.sheet { display: grid; grid-template-columns: 216px minmax(0, 768px) 208px; justify-content: space-between; gap: 0 48px; align-items: start; padding: 0 24px 24px; background: var(--bg); }
+.menu, .toc-col { position: sticky; top: 72px; max-height: calc(100vh - 72px); overflow-y: auto; padding: 40px 0; font-size: .875rem; line-height: 1.35; }
+.menu summary, .menu .in { display: none; }
+.menu p, .toc-col p { padding: 0 12px; margin: 28px 0 8px; font-size: .8125rem; font-weight: 500; } .menu nav > p:first-child { margin-top: 0; }
+.menu a { display: block; padding: 6px 12px; color: var(--ink-2); text-decoration: none; }
+.menu a:hover { color: var(--ink); }
+.menu a[aria-current="page"] { background: var(--sunk); color: var(--ink); font-weight: 500; }
+.toc-col p { margin-top: 0; padding: 0; } .toc-col:not(:has(.list)) .links { margin: 0; padding: 0; border: 0; }
+.toc-col .list { border-left: 1px solid var(--rule); } .toc-col a { display: block; color: var(--ink-2); text-decoration: none; } .toc-col a:hover, .toc-col a[aria-current] { color: var(--ink); }
+.toc-col .list a { padding: 5px 0 5px 14px; } .toc-col .list a[aria-current] { box-shadow: -1px 0 var(--ink), inset 1px 0 var(--ink); }
+.toc-col .links { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--rule); } .toc-col .links a { padding: 4px 0; }
+.doc { padding: 40px 0 24px; line-height: 1.7; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--ink-2); font-size: .875rem; }
+.doc svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.doc h1 { font-size: clamp(2rem, 3vw, 2.5rem); letter-spacing: -.025em; line-height: 1.15; margin: 10px 0 14px -.03em; }
+.doc .lead { font-size: 1.125rem; line-height: 1.6; color: var(--ink-2); margin-bottom: 28px; }
+.doc h2 { font-size: 1.625rem; line-height: 1.25; margin: 0 0 14px; }
+.doc h3 { font-size: 1.1875rem; line-height: 1.3; margin: 36px 0 10px; }
+.doc section { margin-top: 52px; }
+.doc :is(p, li) { overflow-wrap: break-word; } .doc > :is(p, ul, ol), .doc section > :is(p, ul, ol), .fold > :is(p, ul, ol) { max-width: 680px; }
+.doc .topic { display: block; margin: 28px 0 4px; font-weight: 500; } .doc li .topic { margin-top: 0; } .doc li:has(> .topic, > p > .topic) { margin-bottom: 20px; }
+.doc p, .doc ul, .doc ol { margin: 0 0 18px; }
+.doc :is(ul, ol) { padding-left: 22px; } .doc li { margin-bottom: 8px; } .doc li p { margin-bottom: 8px; } .doc li::marker { color: var(--ink-3); }
+.doc a:not([class]) { text-decoration-color: var(--ink-3); text-underline-offset: 4px; } .doc a:not([class]):hover { color: var(--accent); text-decoration-color: currentColor; }
+.doc code { font: .875em/1.5 var(--f-mono); overflow-wrap: anywhere; }  /* no boxes: a paragraph can hold ten of these */
+.pre { position: relative; margin: 0 0 22px; padding-right: 52px; background: #0b0a0a; color: #f5f1f2; }
+.pre pre { margin: 0; padding: 18px 0 18px 20px; overflow-x: auto; }
+.doc .pre code { font-size: .8125rem; line-height: 1.7; overflow-wrap: normal; } .pre i { font-style: normal; color: #9c9395; }
+.copy { position: absolute; top: 9px; right: 8px; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; background: none; color: #b3aaac; cursor: pointer; }
+.copy:hover { color: #fff; background: #2b2829; }
+[data-theme="dark"] .pre { background: #000; box-shadow: 0 0 0 1px var(--rule); }
+.table { margin: 0 0 24px; overflow-x: auto; }
+.table table { width: 100%; border-collapse: collapse; font-size: .875rem; line-height: 1.55; }
+.table :is(th, td) { padding: 10px 20px 10px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; min-width: 130px; }
+.table th { font-weight: 500; } .table thead:not(:has(th:not(:empty))) { display: none; }
+@media (min-width: 761px) { .doc td:first-child code { white-space: nowrap; } }  /* a setting's name stays whole */
+.table td p { margin: 0 0 10px; } .table td p:last-child { margin: 0; }
+.doc summary { list-style: none; cursor: pointer; } .doc summary::-webkit-details-marker { display: none; } .doc summary svg { flex: none; width: 18px; height: 18px; color: var(--ink-2); transition: transform .2s; } .doc details[open] > summary svg { transform: rotate(180deg); }
+.rows { margin: 28px 0 36px; border-top: 1px solid var(--rule); position: relative; } .rows .all { position: absolute; right: 0; bottom: 100%; padding: 6px 0; border: 0; background: none; color: var(--ink-2); font: .875rem/1.2 var(--f-body); cursor: pointer; } .rows .all:hover { color: var(--ink); }
+.row { border-bottom: 1px solid var(--rule); } .row summary { display: flex; align-items: center; gap: 16px; padding: 13px 0; line-height: 1.4; } .row summary:hover { color: var(--accent); } .row summary span:first-child { flex: 1; }
+.row .var { color: var(--ink-2); font: .8125rem/1.4 var(--f-mono); } .row > div { padding: 2px 34px 14px 0; max-width: 714px; font-size: .9375rem; line-height: 1.65; }
+.row h4 { margin: 0 0 4px; color: var(--ink-2); font: 500 .8125rem/1.4 var(--f-body); } .row p { margin-bottom: 14px; }
+.fold { border-block: 1px solid var(--rule); } section:has(> .fold) + section:has(> .fold) { margin-top: -1px; } .fold > summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; } .fold > summary h2 { margin: 0; font-size: 1.25rem; } .fold > summary:hover { color: var(--accent); } .fold > summary + * { margin-top: 6px; }
+.more { margin-top: 48px !important; color: var(--ink-2); font-size: .875rem; } .end-links { display: none; }
+@media (max-width: 1240px) {
+  .sheet { grid-template-columns: 200px minmax(0, 768px); justify-content: start; } .toc-col { display: none; }
+  .menu .in { display: block; margin: 6px 0 10px 12px; border-left: 1px solid var(--rule); } .menu .in a { padding-block: 4px; } .menu .in a[aria-current] { color: var(--ink); box-shadow: -1px 0 var(--ink), inset 1px 0 var(--ink); }
+  .end-links { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 24px; font-size: .875rem; } .doc .end-links a { color: var(--ink-2); font-weight: 400; }
+}
+@media (max-width: 1000px) {
+  .sheet { grid-template-columns: minmax(0, 1fr); }
+  .menu { position: static; max-height: none; margin-top: 20px; padding: 0; border: 1px solid var(--rule); font-size: .9375rem; }
+  .menu summary { display: flex; justify-content: space-between; align-items: center; padding: 12px; cursor: pointer; list-style: none; } .menu summary::-webkit-details-marker { display: none; }
+  .menu summary svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .menu[open] summary svg { transform: rotate(180deg); }
+  .menu nav { padding: 16px 0 12px; border-top: 1px solid var(--rule); } .menu a { padding-block: 9px; } .menu p { margin-top: 20px; }
+  .doc { padding-top: 28px; }
+}
+@media (max-width: 760px) { .row .var { display: none; } .row > div { padding-right: 0; } .sheet { padding: 0 10px 10px; } .doc section { margin-top: 40px; } }
+/*__SIDE_CSS__*/
+</style>
+
+<!--__NAV__-->
+
+<main class="sheet">
+  <details class="menu" id="docs-menu" open>
+    <summary><span>Docs menu</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+    <script>if (matchMedia("(max-width: 1000px)").matches) document.getElementById("docs-menu").open = false;</script>
+    <nav aria-label="Docs">
+{{DOC_MENU}}
+    </nav>
+  </details>
+  <article class="doc">
+    <div class="head"><span>{{DOC_GROUP}}</span><button class="copy-page" type="button" data-md="{{DOC_MD}}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span>Copy page</span></button></div>
+    <h1>{{DOC_NAME}}</h1>
+    {{DOC_LEAD}}
+{{DOC_BODY}}
+    {{DOC_MORE}}
+    <nav class="pager" aria-label="More docs">{{DOC_PAGER}}</nav>
+    <nav class="end-links" aria-label="This page elsewhere">{{DOC_LINKS}}</nav>
+  </article>
+  <aside class="toc-col" id="docs-toc" aria-label="On this page">{{DOC_TOC}}<nav class="links" aria-label="This page elsewhere">{{DOC_LINKS}}</nav></aside>
+</main>
+
+<!--__FOOTER__-->
+<!--__COPY__-->
+<script>
+(() => {
+  const menu = document.getElementById("docs-menu"), narrow = matchMedia("(max-width: 1000px)");
+  narrow.addEventListener("change", () => { menu.open = !narrow.matches; });
+  menu.addEventListener("click", e => { if (narrow.matches && e.target.closest("a")) menu.open = false; });
+  document.querySelectorAll(".copy").forEach(b => b.addEventListener("click", async () => {
+    const old = b.innerHTML;
+    try { await navigator.clipboard.writeText(b.previousElementSibling.textContent.trimEnd()); } catch { return; }
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'; b.setAttribute("aria-label", "Copied");
+    setTimeout(() => { b.innerHTML = old; b.setAttribute("aria-label", "Copy"); }, 1500);
+  }));
+  /* rows and folded topics: a link to one opens it */
+  const reveal = () => {
+    const at = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (!at) return;
+    const fold = at.matches("details") ? at : at.querySelector(":scope > .fold");
+    for (let d = fold || at.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+    at.scrollIntoView();
+  };
+  addEventListener("hashchange", reveal); reveal();
+  document.addEventListener("click", e => { const a = e.target.closest('a[href^="#"]'); if (a && a.hash === location.hash) reveal(); });
+  document.querySelectorAll(".rows .all").forEach(b => b.addEventListener("click", () => {
+    const open = b.getAttribute("aria-pressed") !== "true";
+    b.parentElement.querySelectorAll(".row").forEach(d => { d.open = open; });
+    b.setAttribute("aria-pressed", String(open)); b.textContent = open ? "Close all" : "Open all";
+  }));
+  /* mark the section being read */
+  const links = [...document.querySelectorAll(".menu .in a, .toc-col .list a")], ids = [...new Set(links.map(a => a.hash))], secs = ids.map(h => document.getElementById(h.slice(1)));
+  const mark = () => {
+    let cur = -1;
+    secs.forEach((s, i) => { if (s.getBoundingClientRect().top <= 140) cur = i; });
+    if (cur >= 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = secs.length - 1;
+    links.forEach(a => a.hash === ids[cur] ? a.setAttribute("aria-current", "location") : a.removeAttribute("aria-current"));
+  };
+  let raf = 0;
+  addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; mark(); }); }, { passive: true });
+  mark();
+})();
+</script>

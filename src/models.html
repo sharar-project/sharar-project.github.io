@@ -1,0 +1,249 @@
+<title>Models Hibana runs on NVIDIA DGX Spark</title>
+<meta name="description" content="Every open-weight model Hibana runs on the NVIDIA DGX Spark, with its speed, quality score, download size and the command that starts it.">
+<!-- The models come from docs/models.json in the hibana repository, newest first (README, "Models"). tools/build.py writes them as plain sections, for search
+     and for readers without scripts; the script at the end draws the page over them. -->
+<style>
+/*__SITE_CSS__*/
+html { background: var(--bg); }
+body { background: var(--texture), var(--bg); }
+.sheet { padding: 0 24px 72px; background: var(--bg); min-height: 70vh; }
+.v { padding-top: 64px; }
+.v :is(h1, .bar h2) { font-size: clamp(2.5rem, 4.6vw, 4.25rem); letter-spacing: -.03em; line-height: 1.05; margin-left: -.03em; }
+.v button { font: 400 .9375rem/1.3 var(--f-body); color: var(--ink); text-align: left; background: none; border: 0; cursor: pointer; }
+.v small { font: .8125rem var(--f-mono); letter-spacing: 0; }
+.v a { color: inherit; }
+.cmd svg, .sw svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.cmd { display: flex; align-items: flex-start; gap: 12px; padding: 12px 12px 12px 20px; background: var(--surface); }
+.cmd pre { flex: 1; min-width: 0; margin: 0; font: .9375rem/2 var(--f-mono); overflow-x: auto; scrollbar-width: none; } .cmd pre::before { content: "$ "; color: var(--ink-3); }
+.cmd b { font-weight: 400; color: var(--accent); } .cmd button { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; } .cmd button.done { color: var(--accent); }
+@media (min-width: 761px) { .va .sm { display: none; } }
+.note { margin-top: 12px; color: var(--ink-2); font-size: .9375rem; }
+.none { padding: 40px 0; color: var(--ink-2); }
+
+/* the table: every column that can be compared sorts; a row opens to its command */
+.va .row, .va .heads { display: grid; grid-template-columns: minmax(0, 3.2fr) minmax(0, 1.8fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1.1fr) 16px; gap: 16px; align-items: center; width: 100%; }
+.va .heads { border-bottom: 1px solid var(--ink); } .va .heads button { padding: 12px 0; color: var(--ink-2); font-size: .875rem; } .va .heads button:hover, .va .heads [aria-sort] { color: var(--ink); }
+.va .item { border-bottom: 1px solid var(--rule); }
+.va .row { padding: 18px 0; } .va .row b { font-size: 1.375rem; font-weight: 400; letter-spacing: -.02em; } .va .row:hover b { color: var(--accent); }
+.va .row span { color: var(--ink-2); } .va .row i { width: 16px; height: 16px; background: linear-gradient(currentColor, currentColor) center / 12px 1px no-repeat, linear-gradient(currentColor, currentColor) center / 1px 12px no-repeat; }
+.va .row[aria-expanded="true"] i { background: linear-gradient(currentColor, currentColor) center / 12px 1px no-repeat; }
+.va .open { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; padding: 4px 0 28px; color: var(--ink-2); } .va .open p + p { margin-top: 10px; }
+
+/* the chosen model on a red panel, the rest as cards. The panel is one picture, Home's floor of tiles: the name and the maker's logo
+   in 3D on top, the details on a deeper red below. --x and --y are the logo's center: over the command box, in the middle of the top. */
+.vc { padding-top: 24px; }
+.vc .show { position: relative; overflow: hidden; background: var(--panel); color: #fff; scroll-margin-top: 96px; }
+.art { --x: calc(40px + (100% - 160px) * 3 / 16); --y: 160px; position: absolute; inset: 0; pointer-events: none; } .art svg { position: absolute; right: var(--x); overflow: visible; }
+.art .floor { top: calc(var(--y) + 40px); width: 26%; transform: translate(50%, -68.3%); } .art .floor path { stroke: #c4243f; stroke-width: .5; } .art .solid { top: var(--y); width: 18%; transform: translate(50%, -50%); }
+.vc .title { position: relative; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; height: 320px; padding: 36px 40px 32px; }
+.vc .info { position: relative; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 6fr); grid-template-rows: auto 1fr; column-gap: 40px; padding: 28px 40px; background: rgb(134 10 32 / .86); }
+.info .about, .info .nums { grid-row: 1 / 3; } .info .nums { grid-column: 2; } .info .nums > * { margin-top: 0; } .info .cmd, .info .foot-note { grid-column: 3; }
+.vc .show h2 { max-width: 62%; font-size: clamp(2.75rem, 6.2vw, 5.5rem); line-height: 1; letter-spacing: -.035em; text-wrap: balance; } .vc .show p { font-size: 1.125rem; line-height: 1.45; }
+.vc .show .cmd { background: #000; color: #fff; } .vc .show .cmd b { color: #f45058; } .vc .show .cmd button { color: #fff; } .vc .show .note, .vc .show .big p { color: #f8d4d2; font-size: .9375rem; }
+.vc .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px; margin: 64px 0 20px; } .vc .bar h2 { font-size: clamp(1.875rem, 3vw, 2.75rem); margin: 0; }
+.vc .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.vc .cards button { display: flex; flex-direction: column; justify-content: space-between; min-height: 176px; padding: 16px; background: var(--surface); } .vc .cards button:hover { background: var(--sunk); }
+.vc .cards b { font-size: 1.25rem; font-weight: 400; letter-spacing: -.015em; line-height: 1.2; } .vc .cards button > span:first-child { display: grid; gap: 4px; } .vc .cards span { color: var(--ink-2); } .vc .cards b { color: var(--ink); }
+.vc .cards button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* speed and quality on the panel and in an open row */
+.big { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 28px; } .big strong { font-size: 2.75rem; font-weight: 400; letter-spacing: -.04em; line-height: 1; } .big p span { white-space: nowrap; } .va .open .big { margin: 0 0 20px; color: var(--ink); } .va .open .note:first-child { margin: 0 0 16px; } .va .open .big strong { font-size: 2rem; } .va .open .big p { margin-top: 6px; color: var(--ink-2); font-size: .9375rem; }
+/* each part of the panel keeps the height of its tallest model (hold() below), so nothing moves when you pick another */
+.show .about { min-height: var(--about, 0); } .show .nums { display: flow-root; min-height: var(--nums, 0); } .show .foot-note { min-height: var(--foot-note, 0); }
+.vc .show .big p { margin-top: 8px; line-height: 1.4; }
+
+/* the bar, the table's logos and the numbers */
+.va .heads > span { color: var(--ink-2); font-size: .875rem; } .va .row small { color: var(--ink-2); white-space: nowrap; } .va .row .num { color: var(--ink); }
+.foot-n { margin-top: 20px; color: var(--ink-2); font-size: .9375rem; }
+/* the card: speed leads, quality and size beside it */
+.vc .cards .lead { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; } .lead strong { font-size: 1.75rem; font-weight: 400; letter-spacing: -.03em; line-height: 1; color: var(--ink); white-space: nowrap; } .lead > span { display: grid; gap: 2px; text-align: right; font: .8125rem/1.3 var(--f-mono); }
+.lead u { text-decoration: none; }
+.mk { flex: none; fill: currentColor; --mk: 20px; width: calc(var(--mk) * var(--w)); height: calc(var(--mk) * var(--h)); } .vc .cards button { position: relative; } .vc .cards .mk { position: absolute; top: calc(28px - var(--mk) * var(--h) / 2); right: 16px; color: var(--ink); } /* centered on the name's first line */ .vc .cards button > span:has(.mk) b { padding-right: 34px; }
+.mk.any { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.va .row .by { display: flex; align-items: center; gap: 10px; } .va .row .mk { --mk: 15px; margin-inline: calc((20px - var(--mk) * var(--w)) / 2); }
+.vd .ctl { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.hold { position: relative; }
+.trig { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; } .trig i { font-style: normal; } .trig:hover, .trig[aria-expanded="true"] { background: var(--surface); }
+.vd .bar svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.pop { position: absolute; z-index: 20; top: calc(100% + 8px); padding: 20px; background: var(--bg); border: 1px solid var(--ink); }
+.f1 { position: relative; } .f1 .hold { position: static; }
+.pop.wide { right: 0; width: min(720px, 100%); box-sizing: border-box; display: grid; grid-template-columns: 1.2fr 1fr 1fr 1.2fr; gap: 24px; }
+.pop h3 { margin-bottom: 8px; font: .75rem var(--f-mono); letter-spacing: 0; text-transform: uppercase; color: var(--ink-2); } .pop div + div > h3 { margin-top: 0; } .pop.wide > div > div + div { margin-top: 22px; }
+.opt { display: flex !important; align-items: center; width: 100%; padding: 6px 0 !important; color: var(--ink-2) !important; white-space: nowrap; font-size: 1rem !important; } .opt:hover { color: var(--ink) !important; }
+.opt[aria-pressed="true"] { color: var(--ink) !important; } .opt[aria-pressed="true"]::before { content: ""; flex: none; width: .5em; height: .5em; margin-right: 10px; background: var(--accent); }
+.opt small { margin-left: 8px; color: var(--ink-2); font: .8125rem var(--f-mono); } .more { display: flex; align-items: center; gap: 6px; padding: 6px 0; white-space: nowrap; } .vd .more svg { width: 16px; height: 16px; } .more:hover { color: var(--accent); }
+/* all makers: the same box, the same height, A to Z in columns */
+.pop.wide.every { grid-template-columns: minmax(0, 1fr); gap: 20px; } .every .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .every .more { padding: 0; height: 36px; }
+.every .list { height: 330px; overflow-y: auto; overscroll-behavior: contain; margin: 0 !important; } .every .names { columns: 3; column-gap: 24px; } .every .opt { break-inside: avoid; } .every .opt[hidden] { display: none !important; }
+.foot { grid-column: 1 / -1; display: flex; justify-content: space-between; padding-top: 16px; border-top: 1px solid var(--rule); color: var(--ink-2); } .foot button, .ln { text-decoration: underline; text-underline-offset: 3px; }
+.f1 .toks { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-left: 12px; } .f1 h2 + .toks { align-self: center; } .tok { display: flex; align-items: center; gap: 6px; height: 28px; white-space: nowrap; } .vd .tok svg { width: 14px; height: 14px; color: var(--ink-2); } .tok:hover svg { color: var(--accent); }
+.find { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 240px; height: 36px; padding: 0 4px 0 12px; background: var(--surface); color: var(--ink-2); border-bottom: 1px solid transparent; } .find:focus-within { border-color: var(--accent); }
+.find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font: 1rem var(--f-body); } .find input::placeholder { color: var(--ink-2); }
+.find button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; } .vd .find button svg { width: 14px; height: 14px; }
+.sw { display: flex; } .sw button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: var(--ink-2); } .sw svg { width: 18px; height: 18px; } .sw button:hover { background: var(--surface); color: var(--ink); } .sw button[aria-pressed="true"] { background: var(--sunk); color: var(--ink); }
+
+@media (max-width: 1000px) { .vc .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .art { --x: 21%; } .art .floor { width: 36%; } .art .solid { width: 25%; }
+  .vc .info { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .vc .info > * { grid-column: 1; grid-row: auto; } .info .nums, .info .cmd { margin-top: 24px; } }
+@media (max-width: 1000px) { .f4 { flex-wrap: wrap; } .f4 .toks { order: 4; flex-basis: 100%; margin-left: 0 !important; } .f4 .toks:empty { display: none; } }
+@media (max-width: 760px) {
+  .sheet { padding: 0 10px 40px; } .v { padding-top: 32px; } .cmd pre { font-size: .75rem; }
+  .va .heads { display: none; }
+  .va .row { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 14px 30px 14px 0; position: relative; } .va .row b { flex-basis: 100%; font-size: 1.25rem; } .va .row span { font-size: .875rem; } .va .row .im:not(.y) { display: none; } .va .row i { position: absolute; right: 4px; top: 20px; }
+  .va .open { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .vd .bar { align-items: center; } .vd .bar { gap: 14px 12px; } .trig i { display: none; } .f1 h2 { font-size: 1.625rem; } .f1 .toks { order: 3; flex-basis: 100%; margin-left: 0; } .f1 .toks:empty { display: none; } .f1 .trig { padding: 0 6px; } .f1 .ctl { gap: 6px; }
+  .f1 .pop { left: 0; right: 0; width: auto; } .pop.wide { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 16px; gap: 20px 12px; } .pop.wide .opt { font-size: .9375rem !important; } .pop.wide .opt::before { margin-right: 7px !important; }
+  .vc .cards .mk { --mk: 17px; top: calc(22px - var(--mk) * var(--h) / 2); right: 12px; } .vc .cards button > span:has(.mk) b { padding-right: 22px; } .va .row .by { gap: 6px; } .va .row .mk { --mk: 12px; margin-inline: 0; }
+  .big { gap: 16px; } .big strong { font-size: 2.25rem; }
+  .vc .cards .lead { flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 16px; } .lead > span { text-align: left; } .lead strong { font-size: 1.5rem; }
+  .every .list { height: 412px; } .every .names { columns: 2; column-gap: 12px; } .pop.every .find { order: 0; width: auto; flex: 0 1 200px; }
+  .f4 .ctl { display: contents; } .f4 h2 { flex: 1; } .f4 .find { order: 3; width: 100%; height: 44px; }
+  .vc .title { justify-content: flex-start; gap: 10px; height: 340px; padding: 22px; } .vc .show h2 { max-width: none; } .vc .info { padding: 22px; }
+  .art { --x: 96px; --y: 238px; } .art .floor { width: 66%; } .art .solid { width: 148px; }
+  .vc .cards { gap: 8px; } .vc .cards button { min-height: 150px; padding: 12px; } .vc .cards b { font-size: 1.0625rem; }
+}
+.plain { max-width: 70ch; padding-top: 64px; } .plain section { margin-top: 40px; } .plain p { margin-top: 8px; color: var(--ink-2); }
+</style>
+
+<!--__NAV__-->
+
+<main class="sheet"><div id="view"><!--__MODELS__--></div><p class="sr" id="said" role="status"></p></main>
+
+<!--__FOOTER__-->
+<script>
+/*__FIT_ICON__*/
+(() => {
+  const ALL = /*__MODELS__*/[];  // newest first
+  const P = new URLSearchParams(location.search);
+  const st = { pick: "", open: "", maker: [], img: "", sp: "", dl: "", q: "", menu: "", mq: "", sort: "new", up: false, view: P.get("view") || "" };
+  const view = document.getElementById("view"), all = () => [...ALL], get = id => ALL.find(x => x.id === id) || ALL[0];
+  const gb = x => x.download_gb.model + x.download_gb.w3;  // the model and its 3-bit copy, as the fast profile downloads them
+  // every filter and sort choice, by group; a group grows by adding a row here
+  const G = {
+    maker: { t: "Maker", o: () => [...new Set(ALL.map(x => x.maker))].map(k => [k, k]), ok: (x, v) => x.maker === v },
+    sp: { t: "Runs on", o: () => [["1", "One Spark"], ["2", "Two Sparks"], ["4", "Four Sparks"]], ok: (x, v) => x.sparks.includes(+v) },
+    dl: { t: "Download", o: () => [["0-50", "Under 50 GB"], ["50-100", "50 to 100 GB"], ["100-9999", "Over 100 GB"]], ok: (x, v) => gb(x) >= +v.split("-")[0] && gb(x) < +v.split("-")[1] },
+    img: { t: "Reads", o: () => [["1", "Images"]], ok: x => x.images !== "no" },
+    sort: { t: "Sort by", o: () => [["new", "Newest"], ["name", "Name"], ["dl", "Smallest download"], ["size-", "Most parameters"]] } };
+  const FG = ["maker", "sp", "dl", "img"], on = (g, v) => g === "maker" ? st.maker.includes(v) : g === "sort" ? st.sort + (st.up ? "-" : "") === v : st[g] === v;
+  const picked = () => FG.flatMap(g => G[g].o().filter(([v]) => on(g, v)).map(([v, n]) => [g, v, n]));
+  const hit = (x, q) => (x.name + " " + x.maker).toLowerCase().includes(q);
+  const shown = () => { const q = st.q.trim().toLowerCase(), l = all().filter(x => FG.every(g => { const vs = [].concat(st[g]).filter(Boolean); return !vs.length || vs.some(v => G[g].ok(x, v)); }) && (!q || hit(x, q)));
+    if (st.sort === "new") return l; const k = { name: x => x.name.toLowerCase(), maker: x => x.maker, size: x => parseFloat(x.parameters), dl: gb, sp: x => x.sparks[0] * 10 - x.sparks.length }[st.sort];
+    return l.sort((a, b) => (k(a) < k(b) ? -1 : k(a) > k(b) ? 1 : 0) * (st.up ? -1 : 1)); };
+  const ic = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`, X = '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>';  // Lucide: x, list-filter, search
+  const opt = (g, v, n, c) => `<button type="button" class="opt" data-set="${g}:${v}" aria-pressed="${on(g, v)}">${n}${c ? `<small>${c}</small>` : ""}</button>`;
+  const opts = g => G[g].o().map(([v, n]) => opt(g, v, n)).join("");
+  // makers can grow without end, so the menu lists the eight with the most models (any you picked take the last places) and links to the rest
+  const TOP = 8, count = v => ALL.filter(x => x.maker === v).length, makers = () => G.maker.o().map(([v]) => v);
+  const makerCol = () => { const l = makers().sort((a, b) => count(b) - count(a)), top = l.slice(0, TOP), extra = l.slice(TOP).filter(v => on("maker", v)).slice(0, TOP);
+    while (top.length + extra.length > TOP) { const i = top.findLastIndex(v => !on("maker", v)); if (i < 0) extra.pop(); else top.splice(i, 1); }
+    return `<div role="group" aria-label="Maker"><h3>Maker</h3>${[...top, ...extra].map(v => opt("maker", v, v, count(v))).join("")}${l.length > TOP ? `<button type="button" class="more" data-nav="makers">All ${l.length} makers${ic('<path d="m9 18 6-6-6-6"/>')}</button>` : ""}</div>`; };
+  const every = () => `<div class="top"><button type="button" class="more" data-nav="all">${ic('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>')}All makers</button><label class="find">${ic('<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>')}<input type="text" id="mq" placeholder="Find a maker" aria-label="Find a maker" autocomplete="off"></label></div>
+    <div class="list" role="group" aria-label="All makers"><div class="names">${makers().sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })).map(v => opt("maker", v, v, count(v))).join("")}</div><p id="nomk" hidden>No makers match.</p></div>`;
+  const col = g => `<div role="group" aria-label="${G[g].t}"><h3>${G[g].t}</h3>${opts(g)}</div>`;
+  const tokens = () => picked().map(([g, v, n]) => `<button type="button" class="tok" data-set="${g}:${v}" aria-label="Remove ${n}">${n}${ic(X)}</button>`).join("");
+  const find = () => `<label class="find">${ic('<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>')}<input type="text" placeholder="Search models" aria-label="Search models" autocomplete="off">${st.q ? `<button type="button" data-q="" aria-label="Clear search">${ic(X)}</button>` : ""}</label>`;
+  const bar = () => `<div class="bar f1 f4"><h2>${total()}</h2><div class="toks">${tokens()}</div><div class="ctl">${find()}<div class="hold"><button type="button" class="trig" data-menu="all" aria-expanded="${!!st.menu}">${ic('<path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/>')}<span>Filter<i> and sort</i></span></button>${st.menu ? `<div class="pop wide${st.menu === "makers" ? " every" : ""}">${st.menu === "makers" ? every() : `${makerCol()}<div>${col("sp")}${col("img")}</div>${col("dl")}${col("sort")}`}<div class="foot"><span>${total()}</span>${picked().length ? '<button type="button" data-clear="1">Clear filters</button>' : ""}</div></div>` : ""}</div>${sw()}</div></div>`;
+  const sparks = x => x.sparks.length > 1 ? x.sparks.slice(0, -1).join(", ") + " or " + x.sparks.at(-1) : x.sparks[0];
+  const cmd = x => { const n = x.sparks[0]; return `<div class="cmd"><pre tabindex="0" role="group" aria-label="Command">uv run hibana serve <b>${x.id}${n > 1 ? " --tp " + n : ""}</b></pre><button type="button" data-cp aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button></div>`; };
+  const note = x => (x.first ? x.first + " " : "") + (x.images === "optional" ? "To read images, put HIBANA_VISION=1 before the command. " : "") + '<a href="{{ROOT}}#start">New to Hibana? Set it up first</a>';
+  const link = x => x.huggingface ? `<a href="https://huggingface.co/${x.huggingface}" target="_blank" rel="noopener">View on Hugging Face</a>` : "";
+  const ICONS = /*__ICONS__*/{};  // filled in by tools/build.py from src/icons/, only the ones the models name
+  // every card and row has a mark: a model without a logo gets the box
+  const mark = x => fitIcon(ICONS[x.icon]?.art);
+  // the panel's artwork: Home's floor of tiles, and the maker's logo drawn as Home draws Hibana's, seen from above in four dark layers with a
+  // bright top. Any icon the models name works, so a new model needs no artwork of its own.
+  const FLOOR = `<svg class="floor" viewBox="4 -66 248 223"><path fill="#e23c50" d="M128.0 86.4L116.3 33.2L139.7 33.2Z"/><path fill="#a90e27" d="M128.0 86.4L139.7 33.2L162.6 37.4Z"/><path fill="#b61630" d="M128.0 86.4L162.6 37.4L182.7 45.6Z"/><path fill="#b0102a" d="M128.0 86.4L182.7 45.6L198.4 57.1Z"/><path fill="#e23c50" d="M128.0 86.4L198.4 57.1L208.3 70.7Z"/><path fill="#a20c24" d="M128.0 86.4L208.3 70.7L211.7 90.8Z"/><path fill="#a20c24" d="M128.0 86.4L211.7 90.8L203.3 110.2Z"/><path fill="#a90e27" d="M128.0 86.4L203.3 110.2L184.2 126.4Z"/><path fill="#e23c50" d="M128.0 86.4L184.2 126.4L164.8 134.7Z"/><path fill="#b0102a" d="M128.0 86.4L164.8 134.7L140.7 139.5Z"/><path fill="#b0102a" d="M128.0 86.4L140.7 139.5L115.3 139.5Z"/><path fill="#b0102a" d="M128.0 86.4L115.3 139.5L91.2 134.7Z"/><path fill="#e23c50" d="M128.0 86.4L91.2 134.7L71.8 126.4Z"/><path fill="#a20c24" d="M128.0 86.4L71.8 126.4L52.7 110.2Z"/><path fill="#b0102a" d="M128.0 86.4L52.7 110.2L44.3 90.8Z"/><path fill="#b61630" d="M128.0 86.4L44.3 90.8L47.7 70.7Z"/><path fill="#e23c50" d="M128.0 86.4L47.7 70.7L57.6 57.1Z"/><path fill="#b0102a" d="M128.0 86.4L57.6 57.1L73.3 45.6Z"/><path fill="#a90e27" d="M128.0 86.4L73.3 45.6L93.4 37.4Z"/><path fill="#b0102a" d="M128.0 86.4L93.4 37.4L116.3 33.2Z"/><path fill="#e23c50" d="M116.3 33.2L108.8 -1.1L147.2 -1.1L139.7 33.2Z"/><path fill="#b0102a" d="M139.7 33.2L147.2 -1.1L184.9 5.9L162.6 37.4Z"/><path fill="#b61630" d="M162.6 37.4L184.9 5.9L217.9 19.4L182.7 45.6Z"/><path fill="#b61630" d="M182.7 45.6L217.9 19.4L243.7 38.3L198.4 57.1Z"/><path fill="#e23c50" d="M198.4 57.1L243.7 38.3L260.0 60.6L208.3 70.7Z"/><path fill="#a90e27" d="M208.3 70.7L260.0 60.6L265.5 93.6L211.7 90.8Z"/><path fill="#b0102a" d="M211.7 90.8L265.5 93.6L251.7 125.6L203.3 110.2Z"/><path fill="#b61630" d="M203.3 110.2L251.7 125.6L220.3 152.0L184.2 126.4Z"/><path fill="#e23c50" d="M184.2 126.4L220.3 152.0L188.5 165.8L164.8 134.7Z"/><path fill="#a90e27" d="M164.8 134.7L188.5 165.8L148.8 173.7L140.7 139.5Z"/><path fill="#b0102a" d="M140.7 139.5L148.8 173.7L107.2 173.7L115.3 139.5Z"/><path fill="#b61630" d="M115.3 139.5L107.2 173.7L67.5 165.8L91.2 134.7Z"/><path fill="#e23c50" d="M91.2 134.7L67.5 165.8L35.7 152.0L71.8 126.4Z"/><path fill="#b61630" d="M71.8 126.4L35.7 152.0L4.3 125.6L52.7 110.2Z"/><path fill="#a90e27" d="M52.7 110.2L4.3 125.6L-9.5 93.6L44.3 90.8Z"/><path fill="#a90e27" d="M44.3 90.8L-9.5 93.6L-4.0 60.6L47.7 70.7Z"/><path fill="#e23c50" d="M47.7 70.7L-4.0 60.6L12.3 38.3L57.6 57.1Z"/><path fill="#b61630" d="M57.6 57.1L12.3 38.3L38.1 19.4L73.3 45.6Z"/><path fill="#b61630" d="M73.3 45.6L38.1 19.4L71.1 5.9L93.4 37.4Z"/><path fill="#b61630" d="M93.4 37.4L71.1 5.9L108.8 -1.1L116.3 33.2Z"/><path fill="#db3349" d="M108.8 -1.1L100.7 -37.8L155.3 -37.8L147.2 -1.1Z"/><path fill="#b0102a" d="M147.2 -1.1L155.3 -37.8L208.8 -27.9L184.9 5.9Z"/><path fill="#b0102a" d="M184.9 5.9L208.8 -27.9L255.7 -8.7L217.9 19.4Z"/><path fill="#b61630" d="M217.9 19.4L255.7 -8.7L292.4 18.1L243.7 38.3Z"/><path fill="#db3349" d="M243.7 38.3L292.4 18.1L315.4 49.7L260.0 60.6Z"/><path fill="#a20c24" d="M260.0 60.6L315.4 49.7L323.4 96.6L265.5 93.6Z"/><path fill="#b0102a" d="M265.5 93.6L323.4 96.6L303.7 142.0L251.7 125.6Z"/><path fill="#a90e27" d="M251.7 125.6L303.7 142.0L259.1 179.6L220.3 152.0Z"/><path fill="#db3349" d="M220.3 152.0L259.1 179.6L213.9 199.1L188.5 165.8Z"/><path fill="#a90e27" d="M188.5 165.8L213.9 199.1L157.5 210.4L148.8 173.7Z"/><path fill="#a90e27" d="M148.8 173.7L157.5 210.4L98.5 210.4L107.2 173.7Z"/><path fill="#a20c24" d="M107.2 173.7L98.5 210.4L42.1 199.1L67.5 165.8Z"/><path fill="#db3349" d="M67.5 165.8L42.1 199.1L-3.1 179.6L35.7 152.0Z"/><path fill="#b61630" d="M35.7 152.0L-3.1 179.6L-47.7 142.0L4.3 125.6Z"/><path fill="#b0102a" d="M4.3 125.6L-47.7 142.0L-67.4 96.6L-9.5 93.6Z"/><path fill="#b0102a" d="M-9.5 93.6L-67.4 96.6L-59.4 49.7L-4.0 60.6Z"/><path fill="#db3349" d="M-4.0 60.6L-59.4 49.7L-36.4 18.1L12.3 38.3Z"/><path fill="#b61630" d="M12.3 38.3L-36.4 18.1L0.3 -8.7L38.1 19.4Z"/><path fill="#b0102a" d="M38.1 19.4L0.3 -8.7L47.2 -27.9L71.1 5.9Z"/><path fill="#b61630" d="M71.1 5.9L47.2 -27.9L100.7 -37.8L108.8 -1.1Z"/><path fill="#d22b43" d="M100.7 -37.8L91.3 -80.9L164.7 -80.9L155.3 -37.8Z"/><path fill="#b0102a" d="M155.3 -37.8L164.7 -80.9L236.8 -67.6L208.8 -27.9Z"/><path fill="#b61630" d="M208.8 -27.9L236.8 -67.6L300.0 -41.8L255.7 -8.7Z"/><path fill="#b0102a" d="M255.7 -8.7L300.0 -41.8L349.4 -5.6L292.4 18.1Z"/><path fill="#d22b43" d="M292.4 18.1L349.4 -5.6L380.5 37.0L315.4 49.7Z"/><path fill="#a90e27" d="M315.4 49.7L380.5 37.0L391.1 100.1L323.4 96.6Z"/><path fill="#a20c24" d="M323.4 96.6L391.1 100.1L364.6 161.3L303.7 142.0Z"/><path fill="#a20c24" d="M303.7 142.0L364.6 161.3L304.7 212.0L259.1 179.6Z"/><path fill="#d22b43" d="M259.1 179.6L304.7 212.0L243.7 238.3L213.9 199.1Z"/><path fill="#b0102a" d="M213.9 199.1L243.7 238.3L167.8 253.4L157.5 210.4Z"/><path fill="#b61630" d="M157.5 210.4L167.8 253.4L88.2 253.4L98.5 210.4Z"/><path fill="#a20c24" d="M98.5 210.4L88.2 253.4L12.3 238.3L42.1 199.1Z"/><path fill="#d22b43" d="M42.1 199.1L12.3 238.3L-48.7 212.0L-3.1 179.6Z"/><path fill="#a20c24" d="M-3.1 179.6L-48.7 212.0L-108.6 161.3L-47.7 142.0Z"/><path fill="#a90e27" d="M-47.7 142.0L-108.6 161.3L-135.1 100.1L-67.4 96.6Z"/><path fill="#a90e27" d="M-67.4 96.6L-135.1 100.1L-124.5 37.0L-59.4 49.7Z"/><path fill="#d22b43" d="M-59.4 49.7L-124.5 37.0L-93.4 -5.6L-36.4 18.1Z"/><path fill="#b61630" d="M-36.4 18.1L-93.4 -5.6L-44.0 -41.8L0.3 -8.7Z"/><path fill="#b61630" d="M0.3 -8.7L-44.0 -41.8L19.2 -67.6L47.2 -27.9Z"/><path fill="#b0102a" d="M47.2 -27.9L19.2 -67.6L91.3 -80.9L100.7 -37.8Z"/><path fill="#c9243d" d="M91.3 -80.9L79.8 -132.9L176.2 -132.9L164.7 -80.9Z"/><path fill="#b0102a" d="M164.7 -80.9L176.2 -132.9L270.6 -115.4L236.8 -67.6Z"/><path fill="#b0102a" d="M236.8 -67.6L270.6 -115.4L353.5 -81.6L300.0 -41.8Z"/><path fill="#a20c24" d="M300.0 -41.8L353.5 -81.6L418.2 -34.2L349.4 -5.6Z"/><path fill="#c9243d" d="M349.4 -5.6L418.2 -34.2L458.9 21.7L380.5 37.0Z"/><path fill="#b61630" d="M380.5 37.0L458.9 21.7L472.9 104.4L391.1 100.1Z"/><path fill="#b0102a" d="M391.1 100.1L472.9 104.4L438.1 184.6L364.6 161.3Z"/><path fill="#b0102a" d="M364.6 161.3L438.1 184.6L359.5 251.0L304.7 212.0Z"/><path fill="#c9243d" d="M304.7 212.0L359.5 251.0L279.7 285.4L243.7 238.3Z"/><path fill="#a20c24" d="M243.7 238.3L279.7 285.4L180.1 305.3L167.8 253.4Z"/><path fill="#b61630" d="M167.8 253.4L180.1 305.3L75.9 305.3L88.2 253.4Z"/><path fill="#a90e27" d="M88.2 253.4L75.9 305.3L-23.7 285.4L12.3 238.3Z"/><path fill="#c9243d" d="M12.3 238.3L-23.7 285.4L-103.5 251.0L-48.7 212.0Z"/><path fill="#a90e27" d="M-48.7 212.0L-103.5 251.0L-182.1 184.6L-108.6 161.3Z"/><path fill="#b0102a" d="M-108.6 161.3L-182.1 184.6L-216.9 104.4L-135.1 100.1Z"/><path fill="#a20c24" d="M-135.1 100.1L-216.9 104.4L-202.9 21.7L-124.5 37.0Z"/><path fill="#c9243d" d="M-124.5 37.0L-202.9 21.7L-162.2 -34.2L-93.4 -5.6Z"/><path fill="#a90e27" d="M-93.4 -5.6L-162.2 -34.2L-97.5 -81.6L-44.0 -41.8Z"/><path fill="#a20c24" d="M-44.0 -41.8L-97.5 -81.6L-14.6 -115.4L19.2 -67.6Z"/><path fill="#b61630" d="M19.2 -67.6L-14.6 -115.4L79.8 -132.9L91.3 -80.9Z"/><path fill="#c21f38" d="M79.8 -132.9L65.9 -196.3L190.1 -196.3L176.2 -132.9Z"/><path fill="#a90e27" d="M176.2 -132.9L190.1 -196.3L311.8 -173.7L270.6 -115.4Z"/><path fill="#b61630" d="M270.6 -115.4L311.8 -173.7L418.6 -130.1L353.5 -81.6Z"/><path fill="#a20c24" d="M353.5 -81.6L418.6 -130.1L502.0 -69.1L418.2 -34.2Z"/><path fill="#c21f38" d="M418.2 -34.2L502.0 -69.1L554.5 2.9L458.9 21.7Z"/><path fill="#b0102a" d="M458.9 21.7L554.5 2.9L572.5 109.6L472.9 104.4Z"/><path fill="#b61630" d="M472.9 104.4L572.5 109.6L527.7 213.0L438.1 184.6Z"/><path fill="#b0102a" d="M438.1 184.6L527.7 213.0L426.4 298.5L359.5 251.0Z"/><path fill="#c21f38" d="M359.5 251.0L426.4 298.5L323.5 343.0L279.7 285.4Z"/><path fill="#a90e27" d="M279.7 285.4L323.5 343.0L195.2 368.6L180.1 305.3Z"/><path fill="#b61630" d="M180.1 305.3L195.2 368.6L60.8 368.6L75.9 305.3Z"/><path fill="#b0102a" d="M75.9 305.3L60.8 368.6L-67.5 343.0L-23.7 285.4Z"/><path fill="#c21f38" d="M-23.7 285.4L-67.5 343.0L-170.4 298.5L-103.5 251.0Z"/><path fill="#b0102a" d="M-103.5 251.0L-170.4 298.5L-271.7 213.0L-182.1 184.6Z"/><path fill="#a90e27" d="M-182.1 184.6L-271.7 213.0L-316.5 109.6L-216.9 104.4Z"/><path fill="#b61630" d="M-216.9 104.4L-316.5 109.6L-298.5 2.9L-202.9 21.7Z"/><path fill="#c21f38" d="M-202.9 21.7L-298.5 2.9L-246.0 -69.1L-162.2 -34.2Z"/><path fill="#b0102a" d="M-162.2 -34.2L-246.0 -69.1L-162.6 -130.1L-97.5 -81.6Z"/><path fill="#b0102a" d="M-97.5 -81.6L-162.6 -130.1L-55.8 -173.7L-14.6 -115.4Z"/><path fill="#a90e27" d="M-14.6 -115.4L-55.8 -173.7L65.9 -196.3L79.8 -132.9Z"/><path fill="#bc1a34" d="M65.9 -196.3L48.7 -274.8L207.3 -274.8L190.1 -196.3Z"/><path fill="#b0102a" d="M190.1 -196.3L207.3 -274.8L362.9 -246.0L311.8 -173.7Z"/><path fill="#b61630" d="M311.8 -173.7L362.9 -246.0L499.4 -190.3L418.6 -130.1Z"/><path fill="#a90e27" d="M418.6 -130.1L499.4 -190.3L606.0 -112.3L502.0 -69.1Z"/><path fill="#bc1a34" d="M502.0 -69.1L606.0 -112.3L673.1 -20.3L554.5 2.9Z"/><path fill="#b61630" d="M554.5 2.9L673.1 -20.3L696.1 116.1L572.5 109.6Z"/><path fill="#a20c24" d="M572.5 109.6L696.1 116.1L638.9 248.2L527.7 213.0Z"/><path fill="#b0102a" d="M527.7 213.0L638.9 248.2L509.4 357.5L426.4 298.5Z"/><path fill="#bc1a34" d="M426.4 298.5L509.4 357.5L377.9 414.3L323.5 343.0Z"/><path fill="#b0102a" d="M323.5 343.0L377.9 414.3L213.9 447.0L195.2 368.6Z"/><path fill="#b61630" d="M195.2 368.6L213.9 447.0L42.1 447.0L60.8 368.6Z"/><path fill="#b0102a" d="M60.8 368.6L42.1 447.0L-121.9 414.3L-67.5 343.0Z"/><path fill="#bc1a34" d="M-67.5 343.0L-121.9 414.3L-253.4 357.5L-170.4 298.5Z"/><path fill="#b61630" d="M-170.4 298.5L-253.4 357.5L-382.9 248.2L-271.7 213.0Z"/><path fill="#b61630" d="M-271.7 213.0L-382.9 248.2L-440.1 116.1L-316.5 109.6Z"/><path fill="#b0102a" d="M-316.5 109.6L-440.1 116.1L-417.1 -20.3L-298.5 2.9Z"/><path fill="#bc1a34" d="M-298.5 2.9L-417.1 -20.3L-350.0 -112.3L-246.0 -69.1Z"/><path fill="#b61630" d="M-246.0 -69.1L-350.0 -112.3L-243.4 -190.3L-162.6 -130.1Z"/><path fill="#b61630" d="M-162.6 -130.1L-243.4 -190.3L-106.9 -246.0L-55.8 -173.7Z"/><path fill="#b61630" d="M-55.8 -173.7L-106.9 -246.0L48.7 -274.8L65.9 -196.3Z"/><path fill="#b8172f" d="M48.7 -274.8L27.1 -373.1L228.9 -373.1L207.3 -274.8Z"/><path fill="#a90e27" d="M207.3 -274.8L228.9 -373.1L426.7 -336.4L362.9 -246.0Z"/><path fill="#a20c24" d="M362.9 -246.0L426.7 -336.4L600.5 -265.6L499.4 -190.3Z"/><path fill="#b0102a" d="M499.4 -190.3L600.5 -265.6L736.0 -166.3L606.0 -112.3Z"/><path fill="#b8172f" d="M606.0 -112.3L736.0 -166.3L821.3 -49.3L673.1 -20.3Z"/><path fill="#b0102a" d="M673.1 -20.3L821.3 -49.3L850.6 124.2L696.1 116.1Z"/><path fill="#b61630" d="M696.1 116.1L850.6 124.2L777.8 292.2L638.9 248.2Z"/><path fill="#b0102a" d="M638.9 248.2L777.8 292.2L613.1 431.2L509.4 357.5Z"/><path fill="#b8172f" d="M509.4 357.5L613.1 431.2L445.8 503.4L377.9 414.3Z"/><path fill="#a90e27" d="M377.9 414.3L445.8 503.4L237.2 545.1L213.9 447.0Z"/><path fill="#a20c24" d="M213.9 447.0L237.2 545.1L18.8 545.1L42.1 447.0Z"/><path fill="#b61630" d="M42.1 447.0L18.8 545.1L-189.8 503.4L-121.9 414.3Z"/><path fill="#b8172f" d="M-121.9 414.3L-189.8 503.4L-357.1 431.2L-253.4 357.5Z"/><path fill="#a90e27" d="M-253.4 357.5L-357.1 431.2L-521.8 292.2L-382.9 248.2Z"/><path fill="#b61630" d="M-382.9 248.2L-521.8 292.2L-594.6 124.2L-440.1 116.1Z"/><path fill="#a20c24" d="M-440.1 116.1L-594.6 124.2L-565.3 -49.3L-417.1 -20.3Z"/><path fill="#b8172f" d="M-417.1 -20.3L-565.3 -49.3L-480.0 -166.3L-350.0 -112.3Z"/><path fill="#b0102a" d="M-350.0 -112.3L-480.0 -166.3L-344.5 -265.6L-243.4 -190.3Z"/><path fill="#a90e27" d="M-243.4 -190.3L-344.5 -265.6L-170.7 -336.4L-106.9 -246.0Z"/><path fill="#b61630" d="M-106.9 -246.0L-170.7 -336.4L27.1 -373.1L48.7 -274.8Z"/><path fill="#b4142d" d="M27.1 -373.1L-0.0 -496.7L256.0 -496.7L228.9 -373.1Z"/><path fill="#b0102a" d="M228.9 -373.1L256.0 -496.7L507.1 -450.1L426.7 -336.4Z"/><path fill="#b0102a" d="M426.7 -336.4L507.1 -450.1L727.5 -360.2L600.5 -265.6Z"/><path fill="#b61630" d="M600.5 -265.6L727.5 -360.2L899.6 -234.3L736.0 -166.3Z"/><path fill="#b4142d" d="M736.0 -166.3L899.6 -234.3L1007.8 -85.7L821.3 -49.3Z"/><path fill="#b0102a" d="M821.3 -49.3L1007.8 -85.7L1045.0 134.3L850.6 124.2Z"/><path fill="#a20c24" d="M850.6 124.2L1045.0 134.3L952.5 347.6L777.8 292.2Z"/><path fill="#a90e27" d="M777.8 292.2L952.5 347.6L743.6 524.0L613.1 431.2Z"/><path fill="#b4142d" d="M613.1 431.2L743.6 524.0L531.3 615.6L445.8 503.4Z"/><path fill="#b61630" d="M445.8 503.4L531.3 615.6L266.6 668.5L237.2 545.1Z"/><path fill="#b61630" d="M237.2 545.1L266.6 668.5L-10.6 668.5L18.8 545.1Z"/><path fill="#b61630" d="M18.8 545.1L-10.6 668.5L-275.3 615.6L-189.8 503.4Z"/><path fill="#b4142d" d="M-189.8 503.4L-275.3 615.6L-487.6 524.0L-357.1 431.2Z"/><path fill="#b0102a" d="M-357.1 431.2L-487.6 524.0L-696.5 347.6L-521.8 292.2Z"/><path fill="#b0102a" d="M-521.8 292.2L-696.5 347.6L-789.0 134.3L-594.6 124.2Z"/><path fill="#a20c24" d="M-594.6 124.2L-789.0 134.3L-751.8 -85.7L-565.3 -49.3Z"/><path fill="#b4142d" d="M-565.3 -49.3L-751.8 -85.7L-643.6 -234.3L-480.0 -166.3Z"/><path fill="#a90e27" d="M-480.0 -166.3L-643.6 -234.3L-471.5 -360.2L-344.5 -265.6Z"/><path fill="#a20c24" d="M-344.5 -265.6L-471.5 -360.2L-251.1 -450.1L-170.7 -336.4Z"/><path fill="#a90e27" d="M-170.7 -336.4L-251.1 -450.1L-0.0 -496.7L27.1 -373.1Z"/></svg>`;
+  const solid = art => { const f = new DOMParser().parseFromString(fitIcon(art), "text/html").querySelector("svg"), [x, y, w, h] = f.getAttribute("viewBox").split(" ").map(Number), s = 100 / Math.max(w, h), W = w * s, H = h * s * .66, D = 32, line = f.classList.contains("any");
+    const at = (dy, c) => `<g transform="translate(${(100 - W) / 2} ${dy}) scale(${s} ${s * .66}) translate(${-x} ${-y})" ${line ? `fill="none" stroke="${c}" stroke-width="1.75" stroke-linejoin="round"` : `fill="${c}"`}>${f.innerHTML}</g>`;
+    let o = ""; for (let d = D; d > 0; d -= .5) o += at(d, d % 8 < 1 ? "#b0102a" : "url(#wall)");
+    return `<svg class="solid" viewBox="0 0 100 ${H + D}"><defs><linearGradient id="wall" gradientUnits="userSpaceOnUse" x1="${x}" x2="${x + w}" y1="0" y2="0"><stop stop-color="#720115"/><stop offset="1" stop-color="#4a0a14"/></linearGradient></defs>${o}${at(0, "#f45058")}</svg>`; };
+  const made = {}, art = x => made[x.id] ??= `<div class="art" aria-hidden="true">${FLOOR}${solid(ICONS[x.icon]?.art)}</div>`;
+  // Speed and quality only as the Hibana team measured them; a model without a number says so. The tests differ, so nothing sorts by them.
+  const pc = n => n.toFixed(1) + "%", tps = x => x.speed ? Math.round(x.speed.tok_s) + " tok/s" : "", ql = x => x.quality ? pc(x.quality.score) : "";
+  const big = x => { const { speed: v, quality: q } = x; return !v && !q ? '<p class="note">Speed and quality have not been published yet.</p>' : `<div class="big">
+      ${v ? `<div><strong>${Math.round(v.tok_s)}</strong> tok/s<p>One request, ${v.test}.${v.vllm ? ` <span>vLLM: ${Math.round(v.vllm)}.</span>` : ""}</p></div>` : ""}
+      ${q ? `<div><strong>${pc(q.score)}</strong><p>${q.full}, fast mode. <span>Exact mode: ${pc(q.exact)}.</span></p></div>` : `<div><strong>–</strong><p>Quality has not been published yet.</p></div>`}</div>`; };
+  const qt = x => ql(x) && `${ql(x)} <small>${x.quality.test}</small>`;
+  // the table's columns: [sort key, title, cell, class]. Speed and quality come from differing tests, so they have no sort key.
+  const C = [["name", "Model"], ["maker", "Maker", x => mark(x) + x.maker, "by"], ["dl", "Download", x => gb(x) + " GB"], ["", "Speed", x => tps(x) || "–", "num"], ["", "Quality", x => qt(x) || "–", "num ql"],
+    ["sp", "Sparks", x => `${sparks(x)}<span class="sm"> ${sparks(x) === 1 ? "Spark" : "Sparks"}</span>`]];
+  function table() {
+    return `<div class="heads">${C.map(([k, n]) => !k ? `<span>${n}</span>` : `<button type="button" data-sort="${k}"${st.sort === k ? ` aria-sort="${st.up ? "descending" : "ascending"}"` : ""}>${n}${st.sort === k ? (st.up ? " ↓" : " ↑") : ""}</button>`).join("")}</div>
+        ${shown().map(x => `<div class="item"><button type="button" class="row" data-open="${x.id}" aria-expanded="${st.open === x.id}"><b>${x.name}</b>${C.slice(1).map(([, , f, c]) => `<span class="${c || ""}">${f(x)}</span>`).join("")}<i></i></button>${st.open === x.id ? `<div class="open"><div><p>${x.about}</p><p>${x.parameters} parameters.${x.images === "no" ? "" : " Reads images."}</p><p>${link(x)}</p></div><div>${big(x)}${cmd(x)}<p class="note">${note(x)}</p></div></div>` : ""}</div>`).join("")}`;
+  }
+  const foot = y => `<span class="lead"><strong>${y.speed ? `${Math.round(y.speed.tok_s)} <u>tok/s</u>` : "–"}</strong><span><span>${ql(y) ? `${ql(y)} ${y.quality.test}` : tps(y) ? "" : "not published"}</span><span>${gb(y)} GB</span></span></span>`;
+  const cards = x => `<div class="cards">${shown().map(y => `<button type="button" data-pick="${y.id}" aria-pressed="${y === x}"><span><b>${y.name}</b><span>${y.maker}${y.sparks[0] === 4 ? ", needs 4 Sparks" : ""}</span>${mark(y)}</span>${foot(y)}</button>`).join("")}</div>`;
+  const panel = x => `<section class="show" id="show">${art(x)}<div class="title"><p>${x === ALL[0] ? "Newest model" : "By " + x.maker}</p><h2>${x.name}</h2></div><div class="info"><p class="about">${x.about}</p><div class="nums">${big(x)}</div>${cmd(x)}<p class="note foot-note">${gb(x)} GB download. ${note(x)}</p></div></section>`;
+  // Lucide icons: layout-grid, list
+  const VW = [["cards", "Card view", '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>'], ["table", "Table view", '<path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/>']];
+  const sw = () => `<div class="sw" role="group" aria-label="View">${VW.map(([k, n, d]) => `<button type="button" data-view="${k}" aria-pressed="${st.view === k}" aria-label="${n}" title="${n}"><svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg></button>`).join("")}</div>`;
+  const total = () => shown().length === ALL.length ? ALL.length + " models" : `${shown().length} of ${ALL.length} models`;
+  const empty = () => `<p class="none">No models match${st.q ? ` “${st.q.replace(/[<&]/g, "")}”` : ""}. <button type="button" class="ln" data-clear="1">Clear ${st.q ? "search and filters" : "filters"}</button></p>`;
+  const page = () => `<div class="v vc vd"><h1 class="sr">Models</h1>${panel(get(st.pick))}${bar()}${!shown().length ? empty() : st.view === "table" ? `<div class="va">${table()}</div>` : cards(get(st.pick))}${shown().length ? '<p class="foot-n">Download size, speed for one request, and quality score. Tests differ between models. Select one to see its test.</p>' : ""}</div>`;
+  // motion: render() redraws everything, so this compares the page before and after and moves only what is new or gone
+  const calm = matchMedia("(prefers-reduced-motion: reduce)"), OUT = "cubic-bezier(0.23, 1, 0.32, 1)";  // --ease-out
+  const parts = () => ({ pick: view.querySelector(".show h2")?.textContent, pop: view.querySelector(".pop:not(.gone)"), open: view.querySelector(".open:not(.gone)"), id: view.querySelector('.row[aria-expanded="true"]')?.dataset.open });
+  const run = (el, frames, ms, o) => el.animate(frames, { duration: ms, easing: OUT, fill: "backwards", ...o });
+  const leave = (el, into, frames, ms) => { el.classList.add("gone"); el.inert = true; el.setAttribute("aria-hidden", "true"); el.style.pointerEvents = "none"; el.querySelectorAll("[id]").forEach(x => x.removeAttribute("id"));
+    into.append(el); run(el, frames, ms, { fill: "forwards" }).finished.then(() => el.remove(), () => {}); };
+  function move(old) {
+    const now = parts();
+    if (!old.pick || calm.matches || document.documentElement.classList.contains("still")) return;  // the first draw, reduced motion, the keyboard
+    const shut = { opacity: 0, transform: "scale(0.97)" }, full = { opacity: 1, transform: "none" };
+    if (now.pop && !old.pop) { now.pop.style.transformOrigin = "top right"; run(now.pop, [shut, full], 180); }  // from its button and back
+    if (!now.pop && old.pop) { old.pop.style.transformOrigin = "top right"; leave(old.pop, view.querySelector(".hold"), [full, shut], 130); }
+    if (now.id !== old.id) {  // a row of the table
+      const flat = { height: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 }, tall = el => { el.style.overflow = "clip"; el.style.boxSizing = "border-box"; const c = getComputedStyle(el); return { height: el.offsetHeight + "px", paddingTop: c.paddingTop, paddingBottom: c.paddingBottom, opacity: 1 }; };
+      const item = old.id && view.querySelector(`.row[data-open="${old.id}"]`)?.parentElement;
+      if (now.open) run(now.open, [flat, tall(now.open)], 220);
+      if (old.open && item) { item.append(old.open); leave(old.open, item, [tall(old.open), flat], 170); }
+    }
+    if (now.pick !== old.pick) {  // another model: its name and details fade up, its logo rises out of the floor
+      const show = view.querySelector(".show"), runs = [[".title h2", 0], [".title p", 0], [".about", 40], [".nums", 70], [".info .cmd", 110], [".foot-note", 110]].map(([q, delay]) => run(show.querySelector(q), [{ opacity: 0, transform: "translateY(8px)" }, full], 240, { delay }));
+      runs.push(run(show.querySelector(".solid"), [{ opacity: 0, transform: "translate(50%, -32%)" }, { opacity: 1, transform: "translate(50%, -50%)" }], 500, { delay: 60 }));
+      runs.forEach(a => a.pause());  // until the panel is on screen: picking a model scrolls up to it
+      const go = () => { seen.disconnect(); clearTimeout(late); runs.forEach(a => a.playState === "paused" && a.play()); };
+      const seen = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) go(); }, { rootMargin: "-8% 0px" }), late = setTimeout(go, 700);
+      seen.observe(show.querySelector(".title"));
+    }
+  }
+  function render() {
+    if (st.view !== "table") st.view = "cards";
+    const top = view.querySelector(".list")?.scrollTop || 0, old = parts(); view.innerHTML = page(); move(old);
+    const said = document.getElementById("said"), n = total(); if (old.pick && said.dataset.n !== n) said.textContent = n; said.dataset.n = n;  // read out when a filter or the search changes it
+    // the address names the view and the model, so a link opens the same page
+    const u = new URL(location); st.view === "cards" ? u.searchParams.delete("view") : u.searchParams.set("view", st.view); u.hash = st.view === "table" ? st.open : st.pick;
+    try { history.replaceState(null, "", u); } catch {}
+    const fi = view.querySelector(".find input"); if (fi) { fi.value = st.q; fi.onfocus = () => { if (st.menu) { st.menu = ""; render(); view.querySelector(".find input").focus(); } };
+      fi.oninput = () => { st.q = fi.value; const at = fi.selectionStart; render(); const n = view.querySelector(".find input"); n.focus(); n.setSelectionRange(at, at); }; fi.onkeydown = e => { if (e.key === "Escape" && st.q) { fi.value = ""; fi.oninput(); } }; }
+    const mq = document.getElementById("mq"); if (mq) { mq.value = st.mq; mq.oninput = () => { st.mq = mq.value; const q = st.mq.trim().toLowerCase(), l = [...view.querySelectorAll(".names .opt")]; l.forEach(b => b.hidden = !b.dataset.set.slice(6).toLowerCase().includes(q)); document.getElementById("nomk").hidden = l.some(b => !b.hidden); }; mq.oninput(); view.querySelector(".list").scrollTop = top; }
+  }
+  const set = (g, v) => { if (g === "sort") { st.sort = v.replace("-", ""); st.up = v.endsWith("-"); } else if (g === "maker") st.maker = st.maker.includes(v) ? st.maker.filter(m => m !== v) : [...st.maker, v]; else st[g] = st[g] === v ? "" : v; };
+  document.addEventListener("click", e => { if (st.menu && e.target.isConnected && !e.target.closest(".hold")) { st.menu = ""; render(); } });
+  addEventListener("keydown", e => { if (e.key === "Escape" && st.menu) { st.menu = ""; render(); view.querySelector(".trig").focus(); } });
+  view.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+    if ("cp" in d) { const pre = b.previousElementSibling, pick = () => getSelection().selectAllChildren(pre); try { navigator.clipboard.writeText(pre.textContent).then(() => { b.classList.add("done"); const was = b.innerHTML; if (b.ariaLabel === "Copied") return; b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'; b.setAttribute("aria-label", "Copied");
+      setTimeout(() => { b.classList.remove("done"); b.innerHTML = was; b.setAttribute("aria-label", "Copy"); }, 1400); }, pick); } catch { pick(); } return; }
+    const [k, v] = Object.entries(d)[0];
+    if (k === "set") { const i = v.indexOf(":"); set(v.slice(0, i), v.slice(i + 1)); }
+    if (k === "q") { st.q = ""; render(); view.querySelector(".find input").focus(); return; } if (k === "clear") { st.maker = []; st.img = st.sp = st.dl = st.q = ""; } if (k === "menu") st.menu = st.menu ? "" : v; if (k === "nav") { st.menu = v; st.mq = ""; render(); (v === "all" ? view.querySelector(".pop .more") : matchMedia("(hover: hover)").matches ? document.getElementById("mq") : view.querySelector(".every .more"))?.focus({ preventScroll: true }); return; }
+    if (k === "open") st.open = st.open === v ? "" : v; if (k === "pick") st.pick = v; 
+    if (k === "view" && v !== st.view) { if (v === "table") st.open = st.pick; else if (st.open && st.view === "table") st.pick = st.open; st.view = v; }  // the model you were on stays with you
+    if (k === "sort") { if (st.sort !== v) { st.sort = v; st.up = false; } else if (!st.up) st.up = true; else { st.sort = "new"; st.up = false; } }
+    render(); ((st.menu && view.querySelector(`.pop [data-${k}="${v}"]`)) || view.querySelector(`[data-${k}="${v}"]`) || (k === "set" && view.querySelector(`[data-menu="${v.split(":")[0]}"]`)))?.focus?.({ preventScroll: true });
+    if (k === "pick") document.getElementById("show").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
+  // measures every model's panel at this width, out of sight; again when the width or the fonts change
+  let width = 0;
+  const hold = () => { width = view.clientWidth; const t = document.createElement("div"); t.className = "v vc"; t.style.cssText = `position:absolute;visibility:hidden;width:${width}px`; t.innerHTML = ALL.map(panel).join(""); view.after(t);
+    for (const [k, q] of [["about", ".about"], ["nums", ".nums"], ["foot-note", ".foot-note"]]) view.style.setProperty("--" + k, Math.ceil(Math.max(...[...t.querySelectorAll(q)].map(e => e.getBoundingClientRect().height))) + "px");
+    t.remove(); };
+  addEventListener("resize", () => { if (view.clientWidth !== width) hold(); }); document.fonts?.ready.then(hold); hold();
+  const fromHash = () => { const id = location.hash.slice(1); if (ALL.some(x => x.id === id)) { st.pick = st.open = id; return true; } };
+  addEventListener("hashchange", () => { if (fromHash()) { render(); document.getElementById("show").scrollIntoView(); } });
+  fromHash();
+  render();
+})();
+</script>

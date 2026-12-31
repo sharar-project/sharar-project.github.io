@@ -1,11 +1,12 @@
 <dialog class="search" id="search" aria-label="Search the site">
   <div class="search-bar">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-    <input id="search-input" type="text" inputmode="search" enterkeyhint="search" placeholder="Search posts and pages" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="search-list" aria-label="Search posts and pages">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+    <input id="search-input" type="text" inputmode="search" enterkeyhint="search" placeholder="Search docs, posts and pages" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="search-list" aria-label="Search docs, posts and pages">
     <button type="button" id="search-close" aria-label="Close search">esc</button>
   </div>
   <ul class="search-list" id="search-list" role="listbox" aria-label="Results"></ul>
   <p class="search-note" id="search-note" role="status"></p>
+  <p class="sr" id="search-count" role="status"></p>
 </dialog>
 <script>
 /* Site search. The build writes search.json: one row per page and one per section, {u: address, p: page, h: section
@@ -14,7 +15,7 @@
 (() => {
   const ROOT = "{{ROOT}}", MAX = 12;
   const dlg = document.getElementById("search"), input = document.getElementById("search-input");
-  const list = document.getElementById("search-list"), note = document.getElementById("search-note");
+  const list = document.getElementById("search-list"), note = document.getElementById("search-note"), count = document.getElementById("search-count");
   if (!dlg || !dlg.showModal) { document.querySelectorAll("#search-btn").forEach(b => b.hidden = true); return; }
   let rows = null, sel = 0;
   const load = () => rows || (rows = fetch(ROOT + "search.json").then(r => r.ok ? r.json() : Promise.reject(r.status))
@@ -47,23 +48,26 @@
   };
   const select = i => {
     const hits = [...list.querySelectorAll(".search-hit")];
-    if (!hits.length) return;
+    input.setAttribute("aria-expanded", String(!!hits.length));
+    if (!hits.length) return input.removeAttribute("aria-activedescendant");
     sel = (i + hits.length) % hits.length;
     hits.forEach((a, j) => a.setAttribute("aria-selected", String(j === sel)));
+    input.setAttribute("aria-activedescendant", hits[sel].id);
     hits[sel].scrollIntoView({ block: "nearest" });
   };
   let turn = 0;
   const run = async () => {
     const q = input.value.trim(), terms = q.toLowerCase().split(/\s+/).filter(Boolean), mine = ++turn;
-    if (!terms.length) { list.innerHTML = ""; note.textContent = ""; return; }
+    if (!terms.length) { list.innerHTML = ""; note.textContent = count.textContent = ""; select(0); return; }
     let all;
-    try { all = await load(); } catch (e) { rows = null; list.innerHTML = ""; note.textContent = "Search is not available on this copy of the site."; return; }
+    try { all = await load(); } catch (e) { rows = null; list.innerHTML = ""; count.textContent = ""; note.textContent = "Search didn’t load. Check your connection and try again."; select(0); return; }
     if (mine !== turn) return;
     const hits = find(all, terms);
-    list.innerHTML = hits.map(r => '<li role="presentation"><a class="search-hit" role="option" href="' + esc(ROOT + r.u) + '">'
+    list.innerHTML = hits.map((r, i) => '<li role="presentation"><a class="search-hit" id="search-hit-' + i + '" role="option" href="' + esc(ROOT + r.u) + '">'
       + '<span class="hit-t">' + marked(r.p, terms) + (r.h ? " <i>›</i> " + marked(r.h, terms) : "") + "</span>"
       + '<span class="hit-x">' + marked(excerpt(r, terms), terms) + "</span></a></li>").join("");
     note.textContent = hits.length ? "" : "No results for “" + q + "”.";
+    count.textContent = hits.length ? hits.length + (hits.length === 1 ? " result" : " results") : "";
     select(0);
   };
   const open = q => {

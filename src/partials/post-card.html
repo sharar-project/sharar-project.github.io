@@ -1,10 +1,10 @@
-<a class="post-card{{POST_plain}}" href="{{ROOT}}{{POST_path}}">
+<a class="post-card{{POST_plain}}" href="{{ROOT}}{{POST_path}}" data-topics="{{POST_topics}}">
   {{POST_thumb}}
   <div>
-    <span class="kicker">{{POST_topic}}</span>
-    <h3>{{POST_title}}</h3>
+    <div class="kickers">{{POST_labels}}</div>
+    <{{POST_tag}}>{{POST_title}}</{{POST_tag}}>
     <p class="meta">{{POST_byline}}</p>
     <p class="dek">{{POST_summary}}</p>
-    <span class="more">Read the post →</span>
+    <span class="more">Read the post <span class="tri"></span></span>
   </div>
 </a>

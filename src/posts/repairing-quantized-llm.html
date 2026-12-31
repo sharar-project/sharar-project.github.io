@@ -5,25 +5,24 @@
 <meta name="post:topic" content="Quantization">
 <meta name="post:short" content="Repairing a quantized LLM">
 <meta name="post:summary" content="We gave an LLM agent a poorly calibrated 3-bit checkpoint and NVIDIA's NVFP4 release as a reference. The agent edited 0.0008% of the weights without gradient updates, and LiveCodeBench v6 rose from 30.0% to 47.8%.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap">
 <style>
-/* Same document layout as the Sharar paper post: one 1000px column on white, figures in soft gray panels, prose ~70ch. */
-/* Single light theme. Sharar red is the key visual, as on the paper post: red = repaired ("ours"), burnt orange = damage, grays = as quantized. */
+/* Same document layout as the Hibana paper post: one 1000px column on white, figures in soft gray panels, prose ~70ch. */
+/* Single light theme. Hibana red is the key visual, as on the paper post: red = repaired ("ours"), burnt orange = damage, grays = as quantized. */
 :root {
   --bg: #ffffff;
-  --surface: #f5f5f7;     /* figure panels */
-  --sunk: #e8e8ed;
-  --ink: #1d1d1f;
-  --ink-2: #515154;
-  --ink-3: #86868b;
-  --rule: #d2d2d7;
-  --accent: #a31f34;      /* Sharar red */
-  --accent-soft: #f6e4e7;
-  --fix: #a31f34;         /* repaired weights, "ours" rows: Sharar red */
-  --fix-soft: #f6e4e7;
+  --surface: #f5f1f1;     /* figure panels */
+  --sunk: #eae3e4;
+  --ink: #000000;
+  --ink-2: #5d5658;
+  --ink-3: #736a6c;
+  --rule: #d4c7c9;
+  --accent: #b0102a;      /* Hibana red */
+  --accent-soft: #f8d4d2;
+  --fix: #b0102a;         /* repaired weights, "ours" rows: Hibana red */
+  --fix-soft: #f8d4d2;
   --deep: #5a6a7e;        /* a second category (code) beside red */
   --damage: #c8691c;      /* the outlier input and the error it causes: burnt orange, apart from red */
-  --muted: #a1a1a6;       /* as quantized */
+  --muted: #aea0a2;       /* as quantized */
   --f-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Helvetica Neue", Arial, sans-serif;
   --f-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Helvetica Neue", Arial, sans-serif;
   --f-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
@@ -174,13 +173,13 @@ footer a:hover { color: var(--accent); }
 
 <nav class="nav" aria-label="Site">
   <div class="nav-inner">
-    <button class="side-btn" id="side-btn" type="button" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    <div class="crumbs"><a class="wordmark" style="color:var(--ink);display:inline-flex;align-items:center;gap:7px;font-style:italic;font-weight:800" href="{{ROOT}}">{{LOGO:post}}<span>{{SITE}}</span></a><span class="sep">/</span><a href="{{ROOT}}blog/">Blog</a></div>
+    <button class="side-btn" id="side-btn" type="button" aria-label="Open menu" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16"/><path d="M4 18h16"/><path d="M4 6h16"/></svg></button>
+    <div class="crumbs"><a class="wordmark" style="color:var(--ink);display:inline-flex;align-items:center;gap:7px;font-style:italic;font-weight:800" href="{{ROOT}}">{{LOGO:post}}</a><span class="sep">/</span><a href="{{ROOT}}blog/">Blog</a></div>
     <!--__SITE_LINKS__-->
   </div>
 </nav>
 <!--__SIDEBAR__-->
-<div class="wrap" id="top">
+<main class="wrap" id="top">
   <header class="hero">
     <h1>Repairing a Quantized LLM using Weight Space Programming</h1>
     <p class="postdate">Blog · November 8, 2026</p>
@@ -367,13 +366,14 @@ footer a:hover { color: var(--accent); }
     <span><span aria-hidden="true">🤗</span> Checkpoint on Hugging Face: <a href="https://huggingface.co/yemara/Nemotron-3.5-Lightning-30B-A3B-W3-WSP-PoorlyCalibrated" target="_blank" rel="noopener">poorly calibrated + agent edits</a>.</span>
     <span>Prompt and code on GitHub: <a href="https://github.com/yahya010/wsq" target="_blank" rel="noopener">wsq</a>.</span>
   </footer>
-</div>
+</main>
 
 <script id="wsp-data" type="application/json">/*__DATA:wsp-repair.json__*/</script>
 <script>
 (() => {
 const D = JSON.parse(document.getElementById("wsp-data").textContent);
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const css = n => `var(${n})`;  // SVG colors follow light and dark mode by themselves
+const now = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();  // a canvas needs the value itself
 const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
 function el(tag, attrs, parent, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; if (parent) parent.appendChild(e); return e; }
@@ -416,17 +416,17 @@ function scatter(canvas, sets, lim) {
   const L = 54, R = 22, T = 12, B = 42, w = S - L - R, h = S - T - B;
   const X = v => L + (v / lim + 1) / 2 * w, Y = v => T + (1 - (v / lim + 1) / 2) * h;
   const ticks = [-lim, -lim / 2, 0, lim / 2, lim], fmt = v => (v === 0 ? "0" : String(+v.toPrecision(2)).replace("-", "−"));
-  c.lineWidth = 1; c.strokeStyle = css("--rule"); c.strokeRect(L + 0.5, T + 0.5, w - 1, h - 1);
-  c.font = "10px " + css("--f-body"); c.fillStyle = css("--ink-3");
+  c.lineWidth = 1; c.strokeStyle = now("--rule"); c.strokeRect(L + 0.5, T + 0.5, w - 1, h - 1);
+  c.font = "10px " + now("--f-body"); c.fillStyle = now("--ink-3");
   c.textAlign = "center"; c.textBaseline = "top";
   ticks.forEach(t => { c.beginPath(); c.moveTo(X(t), T + h); c.lineTo(X(t), T + h + 4); c.stroke(); c.fillText(fmt(t), X(t), T + h + 6); });
   c.textAlign = "right"; c.textBaseline = "middle";
   ticks.forEach(t => { c.beginPath(); c.moveTo(L - 4, Y(t)); c.lineTo(L, Y(t)); c.stroke(); c.fillText(fmt(t), L - 6, Y(t)); });
-  c.font = "11px " + css("--f-body"); c.fillStyle = css("--ink-2");
+  c.font = "11px " + now("--f-body"); c.fillStyle = now("--ink-2");
   c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillText("reference weight (NVFP4)", L + w / 2, S - 4);
   c.save(); c.translate(12, T + h / 2); c.rotate(-Math.PI / 2); c.fillText("stored 3-bit weight", 0, 0); c.restore();
   c.save(); c.beginPath(); c.rect(L, T, w, h); c.clip();
-  c.setLineDash([4, 3]); c.strokeStyle = css("--ink-2"); c.beginPath(); c.moveTo(X(-lim), Y(-lim)); c.lineTo(X(lim), Y(lim)); c.stroke(); c.setLineDash([]);
+  c.setLineDash([4, 3]); c.strokeStyle = now("--ink-2"); c.beginPath(); c.moveTo(X(-lim), Y(-lim)); c.lineTo(X(lim), Y(lim)); c.stroke(); c.setLineDash([]);
   sets.forEach(([pts, col]) => { c.fillStyle = col; pts.forEach(([x, y]) => { if (Math.abs(x) < lim && Math.abs(y) < lim) c.fillRect(X(x) - 1.5, Y(y) - 1.5, 3, 3); }); });
   c.restore();
 }
@@ -628,7 +628,8 @@ function drawRowErr() {
 }
 
 drawLoop(); drawCaps("sh_c2"); drawLocalize(); drawXWY(); drawWgrid(); drawWfix1(); drawWfix2();
-scatter($("comp"), [[D.comp_scatter.before, css("--muted")], [D.comp_scatter.after, css("--fix")]], 0.2);
+const drawComp = () => scatter($("comp"), [[D.comp_scatter.before, now("--muted")], [D.comp_scatter.after, now("--fix")]], 0.2);
+drawComp(); addEventListener("themechange", drawComp);
 drawRowErr();
 
 /* copy buttons */

@@ -1,0 +1,204 @@
+<title>Hibana: Fast Local Inference for AI Agents on NVIDIA DGX Spark</title>
+<meta name="description" content="Hibana is an inference engine for the NVIDIA DGX Spark. It runs open models of up to 125B parameters on one Spark, for many agents at once, behind OpenAI- and Anthropic-compatible APIs.">
+<style>
+/*__SITE_CSS__*/
+/* page: a white sheet with the dotted edge of the Hibana UI library showing on both sides */
+html { background: var(--bg); }
+body { background: var(--texture), var(--bg); }
+.sheet { margin-inline: 12px; padding: 0 24px 24px; background: var(--bg); }
+.sheet > * { max-width: 1680px; margin-inline: auto; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 12px; }
+.hero { padding-block: 64px 0; }
+.hero h1 { font-size: clamp(2.5rem, 4.6vw, 4.25rem); letter-spacing: -0.03em; line-height: 1.05; margin-left: -0.03em; }
+.lede { font-size: 1.125rem; line-height: 1.45; color: var(--ink); max-width: 44ch; }
+.cta { display: flex; gap: 12px; flex-wrap: wrap; }
+.band { margin-top: 144px; scroll-margin-top: 96px; }
+.band > header { display: grid; gap: 20px; margin-bottom: 40px; }
+.band h2 { font-size: clamp(1.875rem, 3vw, 2.75rem); letter-spacing: -0.03em; line-height: 1.1; }
+.band > header p { font-size: 1.125rem; color: var(--ink-2); max-width: 56ch; }
+@media (max-width: 760px) {
+  .sheet { margin-inline: 8px; padding: 0 10px 10px; }
+  .hero { padding-top: 28px; }
+  .band { margin-top: 80px; }
+  .band > header { margin-bottom: 28px; }
+}
+.hero h1 { max-width: 16ch; }
+.intro { margin-top: 36px; align-items: end; }
+.intro .lede { grid-column: span 5; }
+.intro .cta { grid-column: 9 / -1; justify-content: flex-end; }
+.hw { margin-top: 48px; padding: 12px 0; color: var(--ink-2); font-size: 0.9375rem; }
+.stats { row-gap: 12px; }
+.stat { grid-column: span 4; padding: 24px 0 8px; border-top: 1px solid var(--rule); }
+.stat .big { font-size: clamp(3rem, 5vw, 4.5rem); line-height: 1; letter-spacing: -0.035em !important; }
+.stat .what { font-size: 1.125rem; }
+.stats-note { margin-top: 12px; font-size: 0.875rem; color: var(--ink-2); }
+.cards { row-gap: 12px; }
+.idea { grid-column: span 4; display: flex; flex-direction: column; background: var(--surface); text-decoration: none; }
+.idea .top { padding: 24px; background: var(--panel); color: #fff; }
+.idea .badge { background: #fff; color: #000; }
+.idea .txt { padding: 24px; }
+.idea h3 { font-size: 1.75rem; }
+.idea .txt p { margin-top: 10px; color: var(--ink-2); max-width: 36ch; }
+.more { display: inline-flex; align-items: center; gap: 10px; margin-top: 24px; }
+.idea:hover .more { color: var(--accent); }
+/* the diagrams (script at the end): tiles seen from above, in the reds of Home's logo; a caption says what is happening */
+.dia { min-height: calc(258px + 2.625rem); }
+.dia svg { display: block; width: 100%; height: 230px; margin: 16px 0 12px; overflow: visible; }
+.dia p { display: grid; min-height: 2.8em; font-size: 0.9375rem; line-height: 1.4; } .dia p span { grid-area: 1 / 1; }
+.dia text { fill: #fff; font: 400 max(14px, var(--least, 0px))/1 var(--f-mono); text-anchor: middle; dominant-baseline: central; } .dia .lab { font: 400 max(12px, var(--least, 0px))/1 var(--f-body); text-anchor: start; }
+.dia .l { fill: #720115; } .dia .r { fill: #4a0a14; }
+.dia .slot .t { fill: #a20c24; stroke: #d5405a; stroke-width: .75; }
+.dia .key .t { fill: #f45058; } .dia .key text { fill: #2b0006; }
+.dia .rest .t { fill: #c9304a; } .dia .rest .l { fill: #7c0a1e; } .dia .rest .r { fill: #5a0815; }
+.dia .guess .t { fill: #d03f56; stroke: #ffb3b8; stroke-width: .75; }
+.dia .new .t { fill: #fff; } .dia .new .l { fill: #d9b7bb; } .dia .new .r { fill: #b98e94; } .dia .new text { fill: #720115; }
+.tool { grid-column: span 4; padding: 20px 24px 0 0; border-top: 1px solid var(--ink); }
+.tool h3 { font-size: 1.375rem; }
+.tool p { margin-top: 10px; color: var(--ink-2); max-width: 40ch; }
+.tool code { font: 0.875rem var(--f-mono); color: var(--ink); background: var(--surface); padding: 2px 5px; }
+@media (max-width: 1000px) {
+  .intro .lede, .intro .cta, .stat, .idea, .tool { grid-column: 1 / -1; }
+  .intro .cta { margin-top: 28px; justify-content: flex-start; }
+  .idea :is(.top, .txt) { padding: 18px; }
+  .tool { padding-bottom: 28px; }
+}
+</style>
+
+<!--__NAV__-->
+
+<main class="sheet">
+  <header class="hero">
+    <h1>How Hibana runs large models fast</h1>
+    <div class="intro grid">
+      <p class="lede">Hibana is an inference engine for the NVIDIA DGX Spark. It runs open models of up to 125B parameters on one Spark, for many agents at once, behind OpenAI- and Anthropic-compatible APIs.</p>
+      <div class="cta"><a class="btn go" href="{{ROOT}}#start">Get started</a><a class="btn go ghost" href="{{ROOT}}blog/hibana/">Read the paper</a></div>
+    </div>
+    <p class="hw">One GB10 · 128 GB unified memory · 262K context · Apache 2.0</p>
+  </header>
+
+  <div class="stats grid">
+    <div class="stat"><div class="big num">4.3×</div><div class="what">higher decoding throughput</div></div>
+    <div class="stat"><div class="big num">3.1×</div><div class="what">more agentic tasks per hour</div></div>
+    <div class="stat"><div class="big num">2.1×</div><div class="what">faster for a single user</div></div>
+  </div>
+  <p class="stats-note">Qwen3.8-Flash-Next on one DGX Spark, against the fastest of vLLM, llama.cpp, and TensorFold.</p>
+
+  <section class="band" id="how">
+    <header><h2>Built for unified memory</h2><p>On a DGX Spark, the model and every agent's history share one memory. Hibana is designed around that.</p></header>
+    <div class="cards grid">
+      <a class="idea" href="{{ROOT}}blog/hibana/#surgery"><div class="top"><span class="badge">Fewer bytes per token</span><div class="dia" data-dia="surgery" aria-hidden="true"></div></div><div class="txt"><h3>Model surgery</h3><p>3-bit weights, INT8 recurrent state, and a 2-bit draft head.</p><span class="more">Read more <span class="tri"></span></span></div></a>
+      <a class="idea" href="{{ROOT}}blog/hibana/#memory"><div class="top"><span class="badge">No recomputation between turns</span><div class="dia" data-dia="memory" aria-hidden="true"></div></div><div class="txt"><h3>SSD session cache</h3><p>Every agent's state survives across turns, on the SSD when GPU memory is full.</p><span class="more">Read more <span class="tri"></span></span></div></a>
+      <a class="idea" href="{{ROOT}}blog/hibana/#speculation"><div class="top"><span class="badge">More tokens per weight read</span><div class="dia" data-dia="speculation" aria-hidden="true"></div></div><div class="txt"><h3>Adaptive speculation</h3><p>Shared experts across drafted tokens, and draft lengths that follow acceptance.</p><span class="more">Read more <span class="tri"></span></span></div></a>
+    </div>
+  </section>
+
+  <section class="band" id="models">
+    <header><h2>Models</h2><p>Hibana runs {{MODEL_COUNT}} open-weight models. See the speed, quality and download size of each, and the command that starts it.</p></header>
+    <a class="btn go" href="{{ROOT}}models/">See all models</a>
+  </section>
+
+  <section class="band" id="tools">
+    <header><h2>Works with your agents</h2><p>Point any OpenAI or Anthropic client at the server, or let Hibana launch the agent for you.</p></header>
+    <div class="grid">
+      <div class="tool"><h3>Coding agents</h3><p><code>hibana launch</code> starts opencode, aider or Claude Code on the served model.</p></div>
+      <div class="tool"><h3>OpenAI and Anthropic APIs</h3><p>Chat completions at <code>/v1</code>, Messages at the root, with tool calls and constrained output.</p></div>
+      <div class="tool"><h3>Images</h3><p>Nemotron 3.5 Super reads images by default. The Qwen models and NemoChonk do with <code>HIBANA_VISION=1</code>.</p></div>
+    </div>
+  </section>
+
+  <section class="band" id="machines">
+    <header><h2>One Spark or several</h2><p>Start on a single DGX Spark, and add more for speed or for more agents.</p></header>
+    <div class="grid">
+      <div class="tool"><h3>Split one model</h3><p>Add <code>--tp 2</code> or <code>--tp 4</code> to run a Qwen model or Nemotron across Sparks linked by their ConnectX ports.</p></div>
+      <div class="tool"><h3>Copy it to each Spark</h3><p>Add <code>--dp</code> and the number of Sparks to serve more requests from one address.</p></div>
+      <div class="tool"><h3>Jetson AGX Thor</h3><p>Hibana also runs on a single Jetson AGX Thor.</p></div>
+    </div>
+  </section>
+
+  <section class="band" id="blog">
+    <header><h2>From the blog</h2></header>
+    <!--__POST:hibana__-->
+  </section>
+</main>
+
+<script>
+/* The three ideas as small 3D diagrams. Simplified from the figures of the Hibana paper post (src/posts/hibana.html); keep the
+   two in step. A scene is a list of tiles and what each does: x and y on the floor (y toward the reader), z up, o opacity, and
+   `steps`, each starting `at` a time and taking `ms`. `say` holds the captions and when they start. A diagram plays once when it
+   comes on screen and again on hover or keyboard focus; with reduced motion it shows its last picture. */
+(() => {
+  const OUT = "cubic-bezier(0.23, 1, 0.32, 1)", INOUT = "cubic-bezier(0.77, 0, 0.175, 1)", calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const SCENES = {
+    surgery() {  // four weights of eight bits; five bits of each go
+      const tiles = [], size = 20, step = 28;
+      for (let row = 0; row < 4; row++) for (let bit = 0; bit < 8; bit++) {
+        const tile = { x: bit * step, y: row * step, w: size, d: size };
+        tiles.push({ ...tile, h: 0, look: "slot" }, { ...tile, h: 8, look: bit < 3 ? "key" : "rest", steps: bit < 3 ? [] : [{ at: 1600 + (7 - bit) * 90 + row * 25, ms: 420, z: 34, o: 0 }] });
+      }
+      return { tiles, time: 2900, say: [[0, "Each number in the model takes 8 bits"], [1800, "Hibana stores it in 3, so there is less to read"]] };
+    },
+    memory() {  // A goes to the SSD, E takes its place; A comes back and B makes room
+      const w = 44, d = 34, X = i => i * (w + 14), SSD = 82, tiles = [];
+      for (let i = 0; i < 4; i++) tiles.push({ x: X(i), y: 0, w, d, h: 0, look: "slot" }, { x: X(i), y: SSD, w, d, h: 0, look: "slot" });
+      const agent = (text, x, y, look, steps = [], o = 1) => tiles.push({ x, y, w, d, h: 12, look, text, steps, o });
+      agent("E", X(0), -46, "rest", [{ at: 1950, ms: 500, y: 0, o: 1, ease: OUT }], 0);
+      agent("B", X(1), 0, "rest", [{ at: 3900, ms: 550, y: SSD }]);
+      agent("A", X(0), 0, "key", [{ at: 1400, ms: 600, y: SSD }, { at: 4350, ms: 650, x: X(1), y: 0 }]);
+      agent("C", X(2), 0, "rest"); agent("D", X(3), 0, "rest");
+      return { tiles, time: 5300, labels: [["Memory", X(3) + w, d / 2], ["SSD", X(3) + w, SSD + d / 2]],
+        say: [[0, "Four agents fill the memory"], [1400, "Agent A waits, so its history moves to the SSD"], [3900, "A comes back and carries on where it left off"]] };
+    },
+    speculation() {  // four guesses: the first two are right, the third is replaced by the model's own word, the rest go
+      const tiles = [], width = t => Math.max(22, t.length * 8.6 + 14);
+      let x = 0;
+      ["for", "i", "in", "range", "(", "10", ")"].forEach((text, i) => {
+        const n = i - 3, tile = { x, y: 0, w: width(text), d: 26, h: 8, text };
+        x += tile.w + 7;
+        if (n < 0) return tiles.push({ ...tile, look: "rest" });
+        tiles.push({ ...tile, h: 0, text: "", look: "slot" });
+        tiles.push({ ...tile, look: "guess", z: 60, o: 0, steps: [{ at: 300 + n * 110, ms: 300, z: 46, o: 1, ease: OUT }, n < 2 ? { at: 2500, ms: 200, o: 0 } : { at: 2900 + n * 60, ms: 350, z: 64, o: 0 }] });
+        if (n < 2) tiles.push({ ...tile, look: "key", z: 46, o: 0, steps: [{ at: 2400, ms: 200, o: 1 }, { at: 2900 + n * 60, ms: 450, z: 0 }] });
+        if (n === 2) tiles.push({ ...tile, text: "n", look: "new", z: 10, o: 0, steps: [{ at: 3450, ms: 300, z: 0, o: 1, ease: OUT }] });
+      });
+      return { tiles, time: 4400, say: [[0, "A small, fast helper guesses the next four words"], [2300, "The model checks them all at once"], [3300, "It keeps the right ones and fixes the first wrong one"]] };
+    },
+  };
+  const at = (x, y, z) => [(x - y) * .866, (x + y) * .5 - z];  // from the floor to the picture
+
+  function build(box) {
+    const { tiles, time, labels = [], say } = SCENES[box.dataset.dia](), seen = [], moves = [];
+    const face = (look, ...corners) => `<path class="${look}" d="M${corners.map(c => at(...c).map(v => v.toFixed(2)).join(" ")).join("L")}Z"/>`;
+    let art = "";
+    for (const { x, y, z = 0, o = 1, w, d, h, look, text, steps = [] } of tiles) {
+      art += `<g class="${look}">` + (h ? face("l", [0, d, h], [w, d, h], [w, d, 0], [0, d, 0]) + face("r", [w, 0, h], [w, d, h], [w, d, 0], [w, 0, 0]) : "") + face("t", [0, 0, h], [w, 0, h], [w, d, h], [0, d, h])
+        + (text ? `<text transform="matrix(.866 .5 -.866 .5 ${at(w / 2, d / 2, h)})">${text}</text>` : "") + "</g>";
+      let now = { x, y, z, o };
+      const frame = () => { const [px, py] = at(now.x, now.y, now.z); if (now.o) for (const c of [[0, 0, h], [w, 0, h], [w, d, 0], [0, d, 0]]) { const [cx, cy] = at(...c); seen.push([px + cx, py + cy]); }
+        return { transform: `translate(${px.toFixed(2)}px, ${py.toFixed(2)}px)`, opacity: now.o }; };
+      const frames = [{ ...frame(), offset: 0 }];
+      for (const { at: start, ms, ease = INOUT, ...to } of steps) { frames.push({ ...frame(), offset: start / time, easing: ease }); now = { ...now, ...to }; frames.push({ ...frame(), offset: (start + ms) / time }); }
+      moves.push([...frames, { ...frame(), offset: 1 }]);
+    }
+    for (const [text, x, y] of labels) { const [px, py] = at(x + 12, y, 0); art += `<text class="lab" x="${px}" y="${py}">${text}</text>`; seen.push([px + 56, py]); }
+    const [left, top] = [0, 1].map(i => Math.min(...seen.map(p => p[i])) - 4), [right, bottom] = [0, 1].map(i => Math.max(...seen.map(p => p[i])) + 4);
+    box.innerHTML = `<svg viewBox="${[left, top, right - left, bottom - top].map(v => v.toFixed(1)).join(" ")}">${art}</svg><p>${say.map(([, text]) => `<span>${text}</span>`).join("")}</p>`;
+    say.forEach(([start], i) => { const end = say[i + 1]?.[0], f = t => t / time;  // one caption fades into the next
+      moves.push([...(i ? [{ opacity: 0, offset: 0 }, { opacity: 0, offset: f(start) }, { opacity: 1, offset: f(start + 200) }] : [{ opacity: 1, offset: 0 }]), ...(end ? [{ opacity: 1, offset: f(end - 100) }, { opacity: 0, offset: f(end) }, { opacity: 0, offset: 1 }] : [{ opacity: 1, offset: 1 }])]); });
+    const runs = [...box.querySelectorAll("svg > g, p > span")].map((el, i) => { const a = el.animate(moves[i], { duration: time, fill: "both" }); a.pause(); if (calm.matches) a.finish(); return a; });
+    let played = false;
+    box.play = () => { if (calm.matches || runs[0].playState === "running") return; played = true; runs.forEach(a => { a.currentTime = 0; a.play(); }); };
+    box.closest(".idea").addEventListener("pointerenter", e => { if (played && e.pointerType === "mouse") box.play(); });
+    box.closest(".idea").addEventListener("focus", e => { if (played && e.target.matches(":focus-visible")) box.play(); });  // and from the keyboard
+  }
+
+  const all = [...document.querySelectorAll(".dia")];
+  all.forEach(build);
+  // the picture shrinks with its card, its words only to 12 pixels
+  const fit = new ResizeObserver(list => list.forEach(({ target }) => { const m = target.getScreenCTM(); if (m?.a) target.style.setProperty("--least", (12 / m.a).toFixed(2) + "px"); }));
+  all.forEach(box => fit.observe(box.querySelector("svg")));
+  const seen = new IntersectionObserver(list => list.forEach(e => { if (e.isIntersecting) { seen.unobserve(e.target); setTimeout(e.target.play, all.indexOf(e.target) * 350); } }), { threshold: .6 });
+  all.forEach(box => seen.observe(box));
+})();
+</script>
+
+<!--__FOOTER__-->
