@@ -98,7 +98,7 @@ Spark), the model counts and the site search all read it, so adding a model is o
 |---|---|
 | `id` | the name `hibana serve` takes; also the model's address, `/models/#<id>` |
 | `icon` | a name from the icon catalog, or `""` for a plain box (`src/icons/README.md`) |
-| `gb` | download sizes: the `model`, and its 3-bit copy `w3` (0 if it has none) |
+| `gb` | download sizes: the `model` with its default drafter, and its 3-bit copy `w3` (0 if it has none) |
 | `images` | `yes`, `no`, or `optional` (needs `HIBANA_VISION=1`) |
 | `sparks` | how many Sparks it can run on |
 | `first` | optional: what to do before starting it |
